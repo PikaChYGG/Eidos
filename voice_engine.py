@@ -151,12 +151,16 @@ class VoiceWorker(QThread):
     # ======================================
 
     def remove_wake_word(self, text):
+        """Remove the first recognized wake phrase and normalize the command."""
+        if not text:
+            return ""
 
-        text = text.strip()
+        text = str(text).strip()
         span = find_wake_word(text)
         if span:
             text = text[span[1]:]
-        return text.strip(" ,.!?:;-")
+
+        return text.strip(" ,.!?:;-").lower()
 
     # ======================================
     # РАСПОЗНАВАНИЕ WHISPER
