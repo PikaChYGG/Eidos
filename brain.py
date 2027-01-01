@@ -27,11 +27,14 @@ OLLAMA_TAGS_URL = "http://localhost:11434/api/tags"
 
 MODELS = {
     "9b": "qwen3.5:9b-q4_K_M",
+    "4b": "qwen3.5:4b-q4_K_M",
     "3b": "qwen2.5:3b",
 }
 
 MODEL = MODELS[get_model_key()]
-VISION_MODEL = "qwen2.5vl:3b"
+def vision_model():
+    key = get_model_key()
+    return MODELS[key] if key in ("4b", "9b") else "qwen2.5vl:3b"
 
 BASE_DIR = Path(__file__).resolve().parent
 WORKSPACE = workspace_dir()
@@ -191,7 +194,7 @@ def set_model(model):
             for item in response.json().get("models", [])
         ]
 
-        if selected not in installed:
+        if selected.casefold() not in {name.casefold() for name in installed}:
             print("Модель не установлена:", selected)
             return False
 
@@ -224,7 +227,7 @@ def get_available_models():
         return {
             key: name
             for key, name in MODELS.items()
-            if name in installed
+            if name.casefold() in {item.casefold() for item in installed}
         }
 
     except Exception as error:
@@ -1221,14 +1224,16 @@ def analyze_screen_with_vision(question):
             for item in tags_response.json().get("models", [])
         }
 
-        if VISION_MODEL not in installed:
+        selected_vision = vision_model()
+        if selected_vision.casefold() not in {name.casefold() for name in installed}:
             return (
                 "Босс, модель визуального анализа ещё не установлена. "
-                "Откройте PowerShell и выполните: ollama pull qwen2.5vl:3b"
+                "Выберите Qwen 4B или 9B в настройке моделей Eidos."
             )
 
         payload = {
-            "model": VISION_MODEL,
+            "model": selected_vision,
+            "think": False,
             "messages": [
                 {
                     "role": "system",
@@ -1289,7 +1294,7 @@ def analyze_screen_with_vision(question):
         print("ОШИБКА VISION API:", details or error)
         return (
             "Босс, Ollama не смогла обработать изображение. "
-            "Проверьте версию Ollama и наличие модели qwen2.5vl:3b."
+            "Проверьте версию Ollama и выбранную модель."
         )
     except Exception as error:
         print("ОШИБКА ВИЗУАЛЬНОГО АНАЛИЗА:", error)
@@ -1506,7 +1511,7 @@ def main():
                 print("Eidos: Локальный режим включён.")
                 continue
 
-            if user_text.lower() in ("9b", "3b"):
+            if user_text.lower() in ("9b", "4b", "3b"):
                 if set_model(user_text):
                     print("Eidos: Модель переключена.")
                 else:

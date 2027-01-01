@@ -314,16 +314,14 @@ class VoiceWorker(QThread):
             print("Загружаю Whisper...")
 
             from faster_whisper import WhisperModel
+            from dependency_setup import whisper_path
+            model_path = whisper_path()
+            if model_path is None:
+                raise RuntimeError("Модель речи отсутствует. Подготовьте голос в настройках Eidos.")
             model_options = dict(device="cpu", compute_type="int8",
                 cpu_threads=min(8, max(1, (os.cpu_count() or 2) // 2)), num_workers=1,
-                download_root=str(MODELS_DIR / "whisper"))
-            try:
-                self.model = WhisperModel("small", local_files_only=True, **model_options)
-            except (OSError, ValueError):
-                log.info("Local Whisper model not found; attempting download")
-                if not load_settings().get("allow_whisper_download", False):
-                    raise RuntimeError("Модель речи отсутствует. Разрешите загрузку при включении голоса.")
-                self.model = WhisperModel("small", **model_options)
+                local_files_only=True)
+            self.model = WhisperModel(str(model_path), **model_options)
 
             print("Whisper загружен.")
 

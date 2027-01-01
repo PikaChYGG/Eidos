@@ -22,7 +22,7 @@ try {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $Python -B release_check.py --strict-assets
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
-    & $Python -B -m unittest test_core.py test_wake.py test_audio_input.py
+    & $Python -B -m unittest test_core.py test_wake.py test_audio_input.py test_dependency_setup.py test_setup_dialog.py
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $Python -B -m PyInstaller --noconfirm --clean Eidos.spec
     if ($LASTEXITCODE) { exit $LASTEXITCODE }

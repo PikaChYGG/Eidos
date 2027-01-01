@@ -61,6 +61,9 @@ def main():
             server.close()
             lock.unlock()
             return 0
+    import threading
+    from dependency_setup import start_if_configured
+    threading.Thread(target=start_if_configured, daemon=True).start()
     from eidos_gui import EidosWindow
     window = EidosWindow()
     def accept_connections():

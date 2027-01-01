@@ -33,7 +33,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_invalid_model_falls_back(self):
         app_paths.save_settings({"model_key": "unexpected"})
-        self.assertEqual(settings_store.get_model_key(), "3b")
+        self.assertEqual(settings_store.get_model_key(), "4b")
 
     def test_voice_settings_type_is_checked(self):
         app_paths.save_settings({"voice": "not-a-dict"})

@@ -786,7 +786,8 @@ class EidosWindow(QMainWindow):
         form = QFormLayout()
 
         model_combo = QComboBox()
-        model_combo.addItem("Qwen 3B — быстрее", "3b")
+        model_combo.addItem("Qwen 4B — рекомендуется", "4b")
+        model_combo.addItem("Qwen 3B — прежняя модель", "3b")
         model_combo.addItem("Qwen 9B — умнее", "9b")
         current_key = get_model_key()
         model_combo.setCurrentIndex(max(0, model_combo.findData(current_key)))
@@ -907,9 +908,9 @@ class EidosWindow(QMainWindow):
 
         def configure_models():
             from first_run import FirstRunDialog
-            setup_dialog = FirstRunDialog()
-            setup_dialog.setParent(dialog, Qt.WindowType.Dialog)
+            setup_dialog = FirstRunDialog(dialog)
             if setup_dialog.exec():
+                set_model(get_model_key())
                 model_combo.setCurrentIndex(max(0, model_combo.findData(get_model_key())))
 
         setup.clicked.connect(configure_models)
@@ -987,14 +988,11 @@ class EidosWindow(QMainWindow):
     # ======================================
 
     def start_voice(self):
-        from first_run import whisper_cached
-        data = load_settings()
-        if not whisper_cached() and not data.get("allow_whisper_download", False):
-            choice = QMessageBox.question(self, "Модель речи",
-                "Для голосового режима загрузить Whisper Small (около 500 МБ)?")
-            if choice != QMessageBox.StandardButton.Yes:
+        from first_run import FirstRunDialog, whisper_cached
+        if not whisper_cached():
+            if not FirstRunDialog(self, enable_voice=True).exec() or not whisper_cached():
                 return
-            data["allow_whisper_download"] = True
+        data = load_settings()
         data["voice_enabled"] = True
         save_settings(data)
 

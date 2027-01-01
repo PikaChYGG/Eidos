@@ -1,12 +1,12 @@
 """Безопасное хранение пользовательских настроек."""
 from app_paths import load_settings, save_settings
 
-def get_model_key(default="3b"):
+def get_model_key(default="4b"):
     value = load_settings().get("model_key", default)
-    return value if value in ("3b", "9b") else default
+    return value if value in ("3b", "4b", "9b") else default
 
 def set_model_key(key):
-    if key not in ("3b", "9b"):
+    if key not in ("3b", "4b", "9b"):
         raise ValueError("Неизвестный ключ модели")
     data = load_settings()
     data["model_key"] = key
