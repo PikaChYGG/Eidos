@@ -1,0 +1,11 @@
+Eidos 1.0.0
+Eidos application code: GNU General Public License, version 3 only. See LICENSE.
+Third-party components retain their own licenses. See licenses/ and third_party_sources/.
+
+Piper voices Dmitri and Denis: https://huggingface.co/rhasspy/piper-voices
+Model cards and checksums are in licenses/voices/. The voice datasets are listed as CC0.
+Dmitri is fine-tuned from the Hi-Fi TTS reader 92 model (Cori Samuel).
+Hi-Fi Multi-Speaker English TTS Dataset by Evelina Bakhturina, Vitaly Lavrukhin,
+Boris Ginsburg and Yang Zhang, https://www.openslr.org/109/ , CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/ . The base model was fine-tuned
+for Russian. Attribution does not imply endorsement.
