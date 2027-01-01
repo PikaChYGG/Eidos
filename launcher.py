@@ -2,6 +2,9 @@
 import hashlib
 import logging
 import sys
+import os
+# Use the standard PortAudio build included with Eidos.
+os.environ.pop('SD_ENABLE_ASIO', None)
 import time
 from PySide6.QtCore import QLockFile
 from PySide6.QtNetwork import QLocalServer, QLocalSocket

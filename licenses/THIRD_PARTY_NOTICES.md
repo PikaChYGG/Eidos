@@ -20,3 +20,18 @@ licenses are identified by the vendor recipe and their respective projects.
 Python package license files are in licenses/python. The installed package
 versions and upstream URLs are recorded in licenses/runtime-manifest.json.
 The license texts in those packages govern their respective components.
+
+## Additional binary notices
+
+The upstream Windows CTranslate2 wheel includes Intel OpenMP. Its matched
+Intel Simplified Software License and nested notices are in licenses/native.
+Intel runtime binaries are not licensed under the Eidos GPL. Review the
+combined distribution before publishing. See LICENSE_AUDIT_RU.md.
+
+The standard PortAudio build is used. ASIO and unused Piper language models
+are excluded from the build specification. Silero VAD is distributed under
+the MIT license. The respective license texts are in licenses/native.
+
+Python and PyInstaller license texts, including the PyInstaller bootloader
+exception, are in licenses/native. Microsoft runtime redistribution is subject
+to Microsoft's applicable redistribution terms.

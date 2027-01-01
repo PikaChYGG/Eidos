@@ -24,6 +24,23 @@ unused_qt = {"qt6pdf.dll","qt6qml.dll","qt6qmlmeta.dll","qt6qmlmodels.dll",
              "qt6qmlworkerscript.dll","qt6quick.dll","qt6virtualkeyboard.dll",
              "qpdf.dll","qtvirtualkeyboardplugin.dll"}
 a.binaries = [entry for entry in a.binaries if Path(entry[0]).name.lower() not in unused_qt]
+# Russian voices use eSpeak. Exclude unused language models, ASIO and GPU DLLs.
+unused_native = {"cudnn64_9.dll", "libportaudio32bit.dll", "libportaudio32bit-asio.dll",
+                 "libportaudio64bit-asio.dll", "libportaudioarm64bit.dll",
+                 "libportaudioarm64bit-asio.dll"}
+def keep_native(entry):
+    path = Path(entry[0])
+    name = path.name.lower()
+    if name in unused_native:
+        return False
+    if "portaudio-binaries" in path.parts and name.startswith("libportaudio") and name != "libportaudio64bit.dll":
+        return False
+    return True
+
+a.binaries = [entry for entry in a.binaries if keep_native(entry)]
+a.datas = [entry for entry in a.datas if keep_native(entry)
+           and Path(entry[0]).name.lower() != "nakdimon.onnx"
+           and not ("tashkeel" in Path(entry[0]).parts and Path(entry[0]).suffix.lower() == ".onnx")]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Eidos", debug=False,
     bootloader_ignore_signals=False, strip=False, upx=False, console=False,

@@ -13,7 +13,8 @@ def run():
             with wave.open(str(speak.RAW),"rb") as wav:
                 if wav.getnframes()==0: raise RuntimeError("Empty WAV")
                 report["voice"]={"ok":True,"sample_rate":wav.getframerate(),"frames":wav.getnframes()}
-        import av, faster_whisper, sounddevice
+        import av, faster_whisper, sounddevice, ctranslate2
+        report['cpu_compute_types'] = sorted(ctranslate2.get_supported_compute_types('cpu'))
         report["runtime"]={"ok":True}
         report["ok"]=True
     except Exception:
