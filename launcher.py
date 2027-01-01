@@ -43,6 +43,8 @@ def main():
         except (AttributeError, OSError):
             pass
     app = QApplication(sys.argv)
+    from theme import apply_dark_theme
+    apply_dark_theme(app)
     app.setWindowIcon(QIcon(str(resource_path("assets", "Eidos.png"))))
     app.setApplicationName("Eidos")
     app.setOrganizationName("Eidos")

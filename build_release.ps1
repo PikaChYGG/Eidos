@@ -8,6 +8,7 @@ param(
     [switch]$RequireSigning
 )
 $ErrorActionPreference = "Stop"
+$env:PYTHONUTF8 = "1"
 Set-Location $PSScriptRoot
 if ($RequireSigning -and -not $SigningThumbprint) { throw "A signing certificate is required." }
 if ($SigningThumbprint -and -not $TimestampUrl) { throw "Provide an RFC 3161 timestamp URL." }

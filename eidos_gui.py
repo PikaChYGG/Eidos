@@ -1038,6 +1038,8 @@ class EidosWindow(QMainWindow):
 if __name__ == "__main__":
 
     app = QApplication(sys.argv)
+    from theme import apply_dark_theme
+    apply_dark_theme(app)
 
     window = EidosWindow()
     window.show()

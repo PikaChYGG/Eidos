@@ -1,6 +1,6 @@
 ; Eidos 1.0.0, Windows x64, per-user installation
 #ifndef AppVersion
-#define AppVersion "1.1.0"
+#define AppVersion "1.1.1"
 #endif
 [Setup]
 AppId={{924E83AA-163D-4F9B-B53E-11A4E630BE92}
