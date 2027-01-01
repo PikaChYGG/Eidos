@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import quote_plus
 
 import confirm
+import user_commands
 from app_paths import workspace_dir
 
 MONTHS = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля",
@@ -138,6 +139,10 @@ def _system_info(low):
 
 def handle_extra_command(low, text):
     """low: фраза в нижнем регистре без знаков; text: исходная фраза."""
+    own = user_commands.run(text)
+    if own is not None:
+        return own
+
     now = datetime.now()
     if low in ("который час", "сколько времени", "скажи время"):
         return f"Босс, сейчас {now:%H:%M}."

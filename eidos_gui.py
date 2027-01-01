@@ -689,6 +689,12 @@ class EidosWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         form = QFormLayout()
 
+        from commands_ui import CommandsDialog
+        commands_button = QPushButton("Мои команды…")
+        commands_button.setAutoDefault(False)
+        commands_button.clicked.connect(lambda: CommandsDialog(dialog).exec())
+        layout.addWidget(commands_button)
+
         model_combo = QComboBox()
         for key, label in MODEL_LABELS.items():
             model_combo.addItem(label, key)
