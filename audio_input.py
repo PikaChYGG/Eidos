@@ -12,8 +12,8 @@ class BufferedMicrophone:
     def __init__(self, device, sample_rate, chunk_seconds, stop_event):
         self.frames = int(sample_rate * chunk_seconds)
         self.stop_event = stop_event
-        # 60 seconds of buffering: Whisper inference may briefly run slower than capture.
-        self.queue = Queue(maxsize=240)
+        # 12 seconds of buffering (48 blocks at 0.25 seconds per block).
+        self.queue = Queue(maxsize=48)
         self.epoch = generation()
         self.dropped = 0
         self.stream = sd.InputStream(device=device, samplerate=sample_rate,
