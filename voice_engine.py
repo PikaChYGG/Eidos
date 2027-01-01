@@ -1,5 +1,6 @@
 
 import time
+import concurrent.futures
 import threading
 import re
 
@@ -151,7 +152,6 @@ class VoiceWorker(QThread):
     # ======================================
 
     def remove_wake_word(self, text):
-        """Remove the first recognized wake phrase and normalize the command."""
         if not text:
             return ""
 
@@ -159,7 +159,6 @@ class VoiceWorker(QThread):
         span = find_wake_word(text)
         if span:
             text = text[span[1]:]
-
         return text.strip(" ,.!?:;-").lower()
 
     # ======================================
@@ -190,7 +189,11 @@ class VoiceWorker(QThread):
             ratio = Fraction(WHISPER_RATE, self.sample_rate).limit_denominator(1000)
             audio = resample_poly(audio, ratio.numerator, ratio.denominator)
 
-        segments, _ = self.model.transcribe(
+        # Do not feed the wake-word prompt into Whisper: on weak/noisy audio
+        # it can bias transcription toward the prompt instead of the microphone.
+        prompt = INITIAL_PROMPT if purpose == "command" else None
+
+        segments, info = self.model.transcribe(
             audio,
             language="ru",
             task="transcribe",
@@ -199,14 +202,29 @@ class VoiceWorker(QThread):
             temperature=0,
             condition_on_previous_text=False,
             vad_filter=use_vad,
-            vad_parameters={"threshold": 0.35, "min_speech_duration_ms": 120,
-                            "min_silence_duration_ms": 450, "speech_pad_ms": 250} if use_vad else None,
-            initial_prompt=INITIAL_PROMPT
+            vad_parameters={
+                "threshold": 0.35,
+                "min_speech_duration_ms": 160,
+                "min_silence_duration_ms": 500,
+                "speech_pad_ms": 350,
+            } if use_vad else None,
+            initial_prompt=prompt,
+            no_speech_threshold=0.6,
+            log_prob_threshold=-1.0,
+            compression_ratio_threshold=2.4,
         )
 
-        return " ".join(
-            segment.text for segment in segments
-        ).lower().strip()
+        accepted = []
+        for segment in segments:
+            segment_text = (segment.text or "").strip()
+            no_speech_prob = getattr(segment, "no_speech_prob", 0.0)
+            if segment_text and no_speech_prob < 0.8:
+                accepted.append(segment_text)
+
+        result = " ".join(accepted).lower().strip()
+        if not result:
+            log.info("Whisper returned no reliable speech [%s]", purpose)
+        return result
 
     # ======================================
     # ЧТЕНИЕ МИКРОФОНА
@@ -235,25 +253,94 @@ class VoiceWorker(QThread):
     # ======================================
 
     def wait_for_wake_word(self, stream):
+        """Keep draining the microphone while Whisper checks wake-word windows.
 
+        Wake transcription runs in a worker thread. This prevents a slow CPU
+        Whisper pass from blocking microphone reads and filling the audio queue.
+        Audio captured after the submitted window is retained for the command.
+        """
         self.status.emit("ОЖИДАЮ Eidos")
 
-        window = WakeWindow(threshold=SILENCE_THRESHOLD)
+        window = WakeWindow(
+            window_blocks=12,
+            hop_blocks=4,
+            minimum_blocks=8,
+            threshold=SILENCE_THRESHOLD,
+        )
         epoch = generation()
-        while not self.stop_event.is_set():
-            chunk = self.read_chunk(stream)
-            if epoch != generation():
-                window.clear()
-                epoch = generation()
-            audio = window.push(chunk)
-            if audio is None:
-                continue
-            # Wake phrase is short; don't let VAD erase it before transcription.
-            text = self.recognize(audio, use_vad=False, purpose="wake-word")
-            if text:
-                log.info("Wake-word transcription: %s", text)
-            if find_wake_word(text) is not None:
-                return audio, text
+        latest_audio = None
+        future = None
+        future_audio = None
+        future_epoch = None
+        trailing_chunks = []
+
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=1,
+            thread_name_prefix="EidosWakeWhisper",
+        ) as executor:
+            while not self.stop_event.is_set():
+                chunk = self.read_chunk(stream)
+
+                current_epoch = generation()
+                if epoch != current_epoch:
+                    window.clear()
+                    epoch = current_epoch
+                    latest_audio = None
+                    trailing_chunks.clear()
+                    # A result from the previous generation must not activate Eidos.
+                    if future is not None:
+                        future.cancel()
+                        future = None
+                        future_audio = None
+                        future_epoch = None
+
+                audio = window.push(chunk)
+                if audio is not None:
+                    latest_audio = audio
+
+                if future is not None:
+                    trailing_chunks.append(chunk)
+                    # Bound memory if Whisper is unusually slow.
+                    if len(trailing_chunks) > 80:
+                        trailing_chunks = trailing_chunks[-80:]
+
+                    if future.done():
+                        try:
+                            text = future.result()
+                        except Exception:
+                            log.exception("Wake-word transcription failed")
+                            text = ""
+
+                        captured_audio = future_audio
+                        captured_epoch = future_epoch
+                        captured_tail = trailing_chunks
+
+                        future = None
+                        future_audio = None
+                        future_epoch = None
+                        trailing_chunks = []
+
+                        if captured_epoch == generation() and find_wake_word(text) is not None:
+                            log.info("Wake-word transcription: %s", text)
+                            if captured_tail:
+                                captured_audio = np.concatenate(
+                                    [captured_audio, *captured_tail]
+                                )
+                            return captured_audio, text
+
+                # Submit only one Whisper job at a time. While it runs, this
+                # thread continues consuming microphone blocks.
+                if future is None and latest_audio is not None:
+                    future_audio = latest_audio
+                    latest_audio = None
+                    future_epoch = generation()
+                    trailing_chunks = []
+                    future = executor.submit(
+                        self.recognize,
+                        future_audio,
+                        False,
+                        "wake-word",
+                    )
 
         return None
 
@@ -454,11 +541,16 @@ class VoiceWorker(QThread):
                         audio = self.record_command(stream)
                     if audio is None:
                         continue
-                    self.status.emit("РАСПОЗНАЮ РЕЧЬ")
-                    command = self.recognize(audio)
-                    if command:
-                        self.process_command(command)
-                    stream.discard()
+                    # Whisper, Qwen and TTS can take longer than one audio
+                    # block. Pause capture instead of accumulating stale audio.
+                    stream.pause()
+                    try:
+                        self.status.emit("РАСПОЗНАЮ РЕЧЬ")
+                        command = self.recognize(audio, purpose="command")
+                        if command:
+                            self.process_command(command)
+                    finally:
+                        stream.resume()
 
         except Exception as exc:
             log.exception("Voice worker failed")
