@@ -7,3 +7,4 @@ release_artifacts/
 test_scratch/
 Workspace/
 *.log
+vendor_wheels/

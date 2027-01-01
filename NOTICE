@@ -9,3 +9,7 @@ Hi-Fi Multi-Speaker English TTS Dataset by Evelina Bakhturina, Vitaly Lavrukhin,
 Boris Ginsburg and Yang Zhang, https://www.openslr.org/109/ , CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/ . The base model was fine-tuned
 for Russian. Attribution does not imply endorsement.
+
+The CPU build uses CTranslate2 4.9.5, Ruy, cpuinfo, cpu_features and spdlog.
+Their licenses are in licenses/native and their source archives are in
+third_party_sources. See CPU_TEST_RU.md and LICENSE_AUDIT_RU.md.

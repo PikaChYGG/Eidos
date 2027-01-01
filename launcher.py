@@ -26,6 +26,12 @@ def notify_existing(name):
     return False
 
 def main():
+    if "--recognition-test" in sys.argv:
+        from self_test import run
+        index = sys.argv.index("--recognition-test")
+        if index + 1 >= len(sys.argv):
+            return 2
+        return run(sys.argv[index + 1])
     if "--self-test" in sys.argv:
         from self_test import run
         return run()

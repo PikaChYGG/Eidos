@@ -39,3 +39,13 @@ Eidos.exe --self-test. Отчёт сохраняется в %LOCALAPPDATA%\Eidos
 ## Статус выпуска
 
 Перед распространением установщика изучите [проверку лицензий](LICENSE_AUDIT_RU.md). Текущий бинарный комплект требует дополнительной проверки зависимостей.
+
+## CPU-распознавание
+
+Для выпуска нужен CPU-only CTranslate2 с Ruy, без Intel OpenMP. Официальный
+wheel из PyPI содержит Intel OpenMP. Соберите нужный wheel командой
+`tools/build-ct2-windows.ps1 -OutputDir vendor_wheels` в среде Windows x64
+с CMake, Visual Studio C++ и Python 3.11 либо скачайте артефакт workflow
+Build CTranslate2 CPU wheel. Затем передайте путь параметром
+`build_release.ps1 -Ct2Wheel <путь-к-wheel>`. Скрипт проверяет зависимости DLL
+и использует этот wheel только для сборки приложения.

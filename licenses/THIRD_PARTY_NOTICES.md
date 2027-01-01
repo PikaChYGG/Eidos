@@ -23,10 +23,11 @@ The license texts in those packages govern their respective components.
 
 ## Additional binary notices
 
-The upstream Windows CTranslate2 wheel includes Intel OpenMP. Its matched
-Intel Simplified Software License and nested notices are in licenses/native.
-Intel runtime binaries are not licensed under the Eidos GPL. Review the
-combined distribution before publishing. See LICENSE_AUDIT_RU.md.
+Eidos release builds use CTranslate2 4.9.5 with Ruy, without Intel OpenMP,
+MKL or CUDA. The build script and source archives are included. CTranslate2,
+Ruy, cpuinfo, cpu_features and spdlog retain their respective licenses.
+Intel notices in licenses/native document the earlier stock wheel audit;
+the Intel runtime is not included in the CPU build. See LICENSE_AUDIT_RU.md.
 
 The standard PortAudio build is used. ASIO and unused Piper language models
 are excluded from the build specification. Silero VAD is distributed under
