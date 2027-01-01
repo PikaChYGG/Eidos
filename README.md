@@ -126,3 +126,34 @@ Build CTranslate2 CPU wheel. Затем передайте путь параме
 относительно данных GitHub, но не заменяет цифровую подпись издателя.
 
 Порядок подготовки выпуска описан в [RELEASE_UPDATES_RU.md](RELEASE_UPDATES_RU.md).
+
+
+## Благодарности
+
+Eidos был бы невозможен без открытых проектов и труда их авторов. Спасибо!
+
+### Искусственный интеллект
+- [Ollama](https://ollama.com) — запуск языковых моделей на компьютере
+- [Qwen](https://github.com/QwenLM) — языковые модели от команды Qwen (Alibaba)
+
+### Голос и распознавание речи
+- [Whisper](https://github.com/openai/whisper) — модель распознавания речи от OpenAI
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) и [CTranslate2](https://github.com/OpenNMT/CTranslate2) — быстрое распознавание на процессоре
+- [Silero VAD](https://github.com/snakers4/silero-vad) — определение речи в звуке
+- [Piper](https://github.com/OHF-Voice/piper1-gpl) и [eSpeak NG](https://github.com/espeak-ng/espeak-ng) — синтез речи
+- [Piper Voices](https://huggingface.co/rhasspy/piper-voices) — голоса Dmitri и Denis
+- [sounddevice](https://github.com/spatialaudio/python-sounddevice) и [PortAudio](https://www.portaudio.com) — работа со звуком
+
+### Интерфейс и основа
+- [Python](https://www.python.org)
+- [Qt / PySide6](https://doc.qt.io/qtforpython-6/) — окна и значок в трее
+- [NumPy](https://numpy.org), [SciPy](https://scipy.org), [Requests](https://requests.readthedocs.io), [Pillow](https://python-pillow.org), [psutil](https://github.com/giampaolo/psutil)
+- [PyAutoGUI](https://github.com/asweigart/pyautogui) — управление компьютером
+
+### Сборка
+- [PyInstaller](https://pyinstaller.org) и [Inno Setup](https://jrsoftware.org/isinfo.php) — установщик
+- [GitHub Actions](https://github.com/features/actions) — автоматическая сборка
+
+Все названия и проекты принадлежат их авторам. Упоминание не означает,
+что они поддерживают или одобряют Eidos. Лицензии и подробное авторство:
+[NOTICE](NOTICE) и [licenses](licenses).
