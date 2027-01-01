@@ -37,7 +37,79 @@ MAX_COMMAND_SECONDS = 12
 MIN_COMMAND_SECONDS = 0.4
 WAIT_FOR_SPEECH_SECONDS = 8
 
-WAKE_PATTERN = re.compile(r"(?<!\w)(?:эйдос|эйд|айдос|айд|eidos|eid)(?!\w)", re.IGNORECASE)
+WAKE_PATTERN = re.compile(r"(?<!\w)(?:эй[\s,.-]*дос|ай[\s,.-]*дос|эйд|айд|eidos|eid|привет|прив)(?!\w)", re.IGNORECASE)
+
+
+# Wake-word matching is deliberately tolerant of Whisper punctuation, spacing,
+# common Russian/English variants, and a single recognition typo.
+_WAKE_ALIASES = (
+    "эйдос", "айдос", "эйд", "айд", "eidos", "eid",
+    # Greeting: full form, short form, and common Whisper spellings.
+    "привет", "прив", "приве", "превет", "приветт",
+)
+_WAKE_TOKEN_RE = re.compile(r"(?u)\b[\w]+\b")
+
+
+def _normalize_wake_text(value):
+    return value.lower().replace("ё", "е")
+
+
+def _edit_distance_at_most_one(left, right):
+    """Return True when strings are equal or differ by one edit."""
+    if left == right:
+        return True
+    if abs(len(left) - len(right)) > 1:
+        return False
+    if len(left) == len(right):
+        differences = sum(a != b for a, b in zip(left, right))
+        return differences <= 1
+    shorter, longer = (left, right) if len(left) < len(right) else (right, left)
+    i = j = edits = 0
+    while i < len(shorter) and j < len(longer):
+        if shorter[i] == longer[j]:
+            i += 1
+            j += 1
+        else:
+            edits += 1
+            j += 1
+            if edits > 1:
+                return False
+    return True
+
+
+def find_wake_word(text):
+    """Return the original-text span of a likely wake word, or None."""
+    if not text:
+        return None
+    tokens = list(_WAKE_TOKEN_RE.finditer(text))
+    aliases = set(_WAKE_ALIASES)
+
+    # First check individual words. Fuzzy matching is limited to the full
+    # wake-word forms (length >= 4), avoiding a broad match on ordinary "эй".
+    for token in tokens:
+        word = _normalize_wake_text(token.group(0))
+        if word in aliases or (
+            len(word) >= 4 and any(
+                len(alias) >= 4 and _edit_distance_at_most_one(word, alias)
+                for alias in aliases
+            )
+        ):
+            return token.start(), token.end()
+
+    # Whisper may split the name into two words, e.g. "эй, дос".
+    for first, second in zip(tokens, tokens[1:]):
+        gap = text[first.end():second.start()]
+        if not re.fullmatch(r"[\s,.;:!?’\-]*", gap):
+            continue
+        joined = _normalize_wake_text(first.group(0) + second.group(0))
+        if joined in aliases or (
+            len(joined) >= 4 and any(
+                len(alias) >= 4 and _edit_distance_at_most_one(joined, alias)
+                for alias in aliases
+            )
+        ):
+            return first.start(), second.end()
+    return None
 
 STOP_WORDS = (
     "стоп",
@@ -80,13 +152,10 @@ class VoiceWorker(QThread):
 
     def remove_wake_word(self, text):
 
-        text = text.lower().strip()
-
-        match = WAKE_PATTERN.search(text)
-
-        if match:
-            text = text[match.end():]
-
+        text = text.strip()
+        span = find_wake_word(text)
+        if span:
+            text = text[span[1]:]
         return text.strip(" ,.!?:;-")
 
     # ======================================
@@ -179,7 +248,7 @@ class VoiceWorker(QThread):
             text = self.recognize(audio, use_vad=False, purpose="wake-word")
             if text:
                 log.info("Wake-word transcription: %s", text)
-            if WAKE_PATTERN.search(text):
+            if find_wake_word(text) is not None:
                 return audio, text
 
         return None
