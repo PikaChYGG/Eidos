@@ -1,6 +1,7 @@
 
 import re
 import threading
+import time
 import requests
 import xml.etree.ElementTree as ET
 import html
@@ -10,6 +11,7 @@ from app_paths import workspace_dir
 from settings_store import get_model_key, set_model_key
 from model_profiles import MODELS, inference_options, inference_timeout, vision_model_for
 import cloud_client
+import confirm
 from urllib.parse import urlparse, parse_qs, unquote
 
 from computer_control import (
@@ -46,7 +48,6 @@ SEARCH_TIMEOUT = 20
 
 brain_lock = threading.RLock()
 
-pending_delete = None
 
 http = requests.Session()
 http.headers.update({
@@ -586,53 +587,22 @@ def request_file_deletion(filename):
         return "Босс, удаление символических ссылок запрещено."
 
     relative = path.relative_to(WORKSPACE).as_posix()
-    pending_delete = relative
-
-    return (
-        f"Босс, удалить файл {relative}? "
-        "Скажите «Да» для удаления или «Отмена»."
-    )
+    return confirm.ask(f"удалить файл {relative}", lambda: delete_workspace_file(relative))
 
 
-def confirm_file_deletion():
-    global pending_delete
-
-    if not pending_delete:
-        return "Босс, сейчас нет ожидающего подтверждения удаления."
-
-    filename = pending_delete
+def delete_workspace_file(filename):
     path = safe_path(filename)
 
-    if path is None or not path.exists() or not path.is_file():
-        pending_delete = None
+    if path is None or not path.is_file():
         return "Босс, файл больше не найден. Удаление отменено."
 
-    if path.is_symlink():
-        pending_delete = None
-        return "Босс, удаление символических ссылок запрещено."
-
     try:
-        path.unlink()
-
-        pending_delete = None
-
-        print("УДАЛЁН ФАЙЛ:", filename)
-
-        return f"Босс, файл {filename} удалён."
-
-    except Exception as error:
-        pending_delete = None
+        trash = WORKSPACE / "_Корзина"
+        trash.mkdir(exist_ok=True)
+        path.rename(trash / f"{time.time_ns()}_{path.name}")
+        return f"Босс, файл {filename} перемещён в папку _Корзина."
+    except OSError as error:
         return f"Босс, не удалось удалить файл: {error}"
-
-
-def cancel_file_deletion():
-    global pending_delete
-
-    if not pending_delete:
-        return "Босс, нет ожидающего удаления."
-
-    pending_delete = None
-    return "Босс, удаление отменено. Файл сохранён."
 
 
 # ==========================================
@@ -643,22 +613,6 @@ def handle_file_command(text):
     original = str(text).strip()
     command = original.lower().strip()
     command = re.sub(r"[.!?,]+$", "", command)
-
-    # Отмена удаления.
-    if command in (
-        "отмена удаления",
-        "отмени удаление",
-        "не удаляй",
-        "отмена",
-    ):
-        if pending_delete:
-            return cancel_file_deletion()
-
-    # Подтверждение удаления простым словом «Да».
-    # Без ожидающего удаления команда ничего не удаляет.
-    if command == "да":
-        if pending_delete:
-            return confirm_file_deletion()
 
     # Просмотр Workspace.
     list_commands = {
@@ -711,7 +665,8 @@ def handle_file_command(text):
         if match:
             filename = match.group(1).strip().strip("\"'")
             content = match.group(2).strip().strip("\"'")
-            return create_workspace_file(filename, content)
+            return confirm.ask(f"создать файл {filename}",
+                               lambda: create_workspace_file(filename, content))
 
     # Создание пустого файла.
     match = re.match(
@@ -722,7 +677,8 @@ def handle_file_command(text):
 
     if match:
         filename = match.group(1).strip().strip("\"'")
-        return create_workspace_file(filename)
+        return confirm.ask(f"создать файл {filename}",
+                           lambda: create_workspace_file(filename))
 
     # Создание папки.
     match = re.match(
@@ -732,9 +688,8 @@ def handle_file_command(text):
     )
 
     if match:
-        return create_workspace_folder(
-            match.group(1).strip().strip("\"'")
-        )
+        folder = match.group(1).strip().strip("\"'")
+        return confirm.ask(f"создать папку {folder}", lambda: create_workspace_folder(folder))
 
     # Дополнение файла.
     patterns = (
@@ -748,7 +703,8 @@ def handle_file_command(text):
         if match:
             filename = match.group(1).strip().strip("\"'")
             content = match.group(2).strip()
-            return append_workspace_file(filename, content)
+            return confirm.ask(f"дописать текст в файл {filename}",
+                               lambda: append_workspace_file(filename, content))
 
     # Перезапись файла.
     patterns = (
@@ -762,7 +718,8 @@ def handle_file_command(text):
         if match:
             filename = match.group(1).strip().strip("\"'")
             content = match.group(2).strip()
-            return write_workspace_file(filename, content)
+            return confirm.ask(f"записать файл {filename}, старый текст будет заменён",
+                               lambda: write_workspace_file(filename, content))
 
     # Поиск внутри файлов.
     match = re.match(
@@ -1219,6 +1176,10 @@ def ask_eidos(text, on_search_status=None):
         return "Босс, я не расслышал вопрос."
 
     with brain_lock:
+
+        confirmed = confirm.resolve(text)
+        if confirmed is not None:
+            return confirmed
 
         search_query = extract_search_query(text)
         if search_query is None:

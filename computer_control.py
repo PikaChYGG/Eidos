@@ -666,6 +666,11 @@ def handle_computer_command(user_text):
     if not low:
         return None
 
+    from extra_commands import handle_extra_command
+    extra = handle_extra_command(low, text)
+    if extra is not None:
+        return extra
+
     if low in ("стоп управление", "останови управление компьютером", "прекрати управление"):
         return "Босс, новых действий управления не выполняю."
 
