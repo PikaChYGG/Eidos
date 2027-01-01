@@ -30,3 +30,22 @@ def set_voice_key(key):
     data = load_settings()
     data["voice_key"] = key
     save_settings(data)
+
+
+# Microphone input selection. None means the current Windows default device.
+def get_microphone_device():
+    value = load_settings().get("microphone_device", None)
+    if value is None or value == "default":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+def set_microphone_device(device_index):
+    data = load_settings()
+    if device_index is None or device_index == "default":
+        data["microphone_device"] = None
+    else:
+        data["microphone_device"] = int(device_index)
+    save_settings(data)

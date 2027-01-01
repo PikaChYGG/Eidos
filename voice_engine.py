@@ -7,6 +7,7 @@ import numpy as np
 import sounddevice as sd
 
 from app_paths import MODELS_DIR, load_settings
+from settings_store import get_microphone_device
 
 from brain import ask_eidos
 from speak import speak
@@ -330,21 +331,28 @@ class VoiceWorker(QThread):
                 "ПОДКЛЮЧАЮ МИКРОФОН"
             )
 
-            # Берём системное устройство ввода Windows по умолчанию.
-            # Если пользователь поменяет default-микрофон, достаточно
-            # перезапустить голосовой режим Eidos.
+            # Use either the explicitly selected PortAudio input device or
+            # the current Windows default input device (None).
             try:
-                default_input = sd.query_devices(kind="input")
-                default_rate = int(default_input.get("default_samplerate") or SAMPLE_RATE)
-                max_channels = int(default_input.get("max_input_channels") or 0)
+                selected_device = get_microphone_device()
+                if selected_device is None:
+                    device_info = sd.query_devices(kind="input")
+                    device_arg = None
+                    device_label = "Windows по умолчанию"
+                else:
+                    device_info = sd.query_devices(selected_device)
+                    device_arg = selected_device
+                    device_label = device_info.get("name", str(selected_device))
+                default_rate = int(device_info.get("default_samplerate") or SAMPLE_RATE)
+                max_channels = int(device_info.get("max_input_channels") or 0)
                 if max_channels < 1:
-                    raise RuntimeError("В Windows не выбрано устройство записи по умолчанию.")
+                    raise RuntimeError("Выбранное устройство не поддерживает запись звука.")
                 self.sample_rate = default_rate
-                print(f"Микрофон Windows по умолчанию: {default_input.get('name', 'неизвестно')} ({default_rate} Гц)")
+                print(f"Микрофон: {device_label} ({default_rate} Гц)")
             except Exception as device_error:
-                raise RuntimeError(f"Не удалось определить микрофон Windows по умолчанию: {device_error}") from device_error
+                raise RuntimeError(f"Не удалось открыть выбранный микрофон: {device_error}") from device_error
 
-            with BufferedMicrophone(MICROPHONE, self.sample_rate, CHUNK_SECONDS, self.stop_event) as stream:
+            with BufferedMicrophone(device_arg, self.sample_rate, CHUNK_SECONDS, self.stop_event) as stream:
 
                 while not self.stop_event.is_set():
                     self.status.emit("ОЖИДАЮ Eidos")

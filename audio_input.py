@@ -19,6 +19,8 @@ class BufferedMicrophone:
             channels=1, dtype="float32", blocksize=self.frames, callback=self._callback)
 
     def _callback(self, data, frames, timing, status):
+        if status:
+            log.warning("Microphone input status: %s", status)
         if speaking.is_set():
             return
         block = (generation(), data.copy())
@@ -93,7 +95,6 @@ class WakeWindow:
         if len(self.blocks) < self.minimum or self.since_check < self.hop:
             return None
         self.since_check = 0
-        # Ignore silence and background noise below the existing speech threshold.
         if not any(float(np.sqrt(np.mean(b * b))) >= self.threshold for b in self.blocks if b.size):
             return None
         return np.concatenate(self.blocks)

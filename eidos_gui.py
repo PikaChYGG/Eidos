@@ -17,7 +17,8 @@ from voice_engine import VoiceWorker
 from brain import ask_eidos, get_available_models, set_model
 from speak import speak
 from tray_ui import VoiceIndicator, tray_icon
-from settings_store import get_model_key, get_voice_key, set_voice_key, get_voice_settings
+from settings_store import (get_model_key, get_voice_key, set_voice_key, get_voice_settings,
+                            get_microphone_device, set_microphone_device)
 from model_profiles import MODEL_LABELS
 from app_paths import load_settings, save_settings, workspace_dir, resource_path
 from update_ui import UpdateControls
@@ -689,12 +690,6 @@ class EidosWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         form = QFormLayout()
 
-        from commands_ui import CommandsDialog
-        commands_button = QPushButton("Мои команды…")
-        commands_button.setAutoDefault(False)
-        commands_button.clicked.connect(lambda: CommandsDialog(dialog).exec())
-        layout.addWidget(commands_button)
-
         model_combo = QComboBox()
         for key, label in MODEL_LABELS.items():
             model_combo.addItem(label, key)
@@ -710,6 +705,48 @@ class EidosWindow(QMainWindow):
         current_voice = get_voice_key()
         voice_combo.setCurrentIndex(max(0, voice_combo.findData(current_voice)))
         form.addRow("Голос озвучивания:", voice_combo)
+
+        # Microphone selector is embedded into the existing form to preserve
+        # the current dialog layout and visual style.
+        mic_row = QHBoxLayout()
+        mic_combo = QComboBox()
+        mic_combo.setMinimumContentsLength(30)
+        mic_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        mic_combo.addItem("По умолчанию Windows", None)
+        try:
+            import sounddevice as sd
+            for device_index, device_info in enumerate(sd.query_devices()):
+                if int(device_info.get("max_input_channels", 0)) > 0:
+                    name = str(device_info.get("name", f"Устройство {device_index}"))
+                    mic_combo.addItem(name, device_index)
+        except Exception as exc:
+            mic_combo.setToolTip(f"Не удалось получить список микрофонов: {exc}")
+        current_mic = get_microphone_device()
+        mic_index = mic_combo.findData(current_mic)
+        mic_combo.setCurrentIndex(mic_index if mic_index >= 0 else 0)
+        mic_refresh = QPushButton("↻")
+        mic_refresh.setToolTip("Обновить список микрофонов")
+        mic_refresh.setFixedWidth(42)
+        def refresh_microphones():
+            previous = mic_combo.currentData()
+            mic_combo.blockSignals(True)
+            mic_combo.clear()
+            mic_combo.addItem("По умолчанию Windows", None)
+            try:
+                import sounddevice as sd
+                for device_index, device_info in enumerate(sd.query_devices()):
+                    if int(device_info.get("max_input_channels", 0)) > 0:
+                        mic_combo.addItem(str(device_info.get("name", f"Устройство {device_index}")), device_index)
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Микрофоны", f"Не удалось получить список устройств:\n{exc}")
+            restored = mic_combo.findData(previous)
+            mic_combo.setCurrentIndex(restored if restored >= 0 else 0)
+            mic_combo.blockSignals(False)
+        mic_refresh.clicked.connect(refresh_microphones)
+        mic_row.addWidget(mic_combo, 1)
+        mic_row.addWidget(mic_refresh)
+        form.addRow("Микрофон:", mic_row)
+
         preview_voice = QPushButton("Прослушать выбранный голос")
         form.addRow("", preview_voice)
 
@@ -813,14 +850,25 @@ class EidosWindow(QMainWindow):
                     )
                     return
             set_voice_key(voice_combo.currentData())
+            old_mic = get_microphone_device()
+            new_mic = mic_combo.currentData()
+            set_microphone_device(new_mic)
             data = load_settings()
             data["workspace"] = workspace_label.text()
             data["voice"] = current_voice_options()
             save_settings(data)
+            restart_note = ""
+            if old_mic != new_mic and self.worker is not None and self.worker.isRunning():
+                # Restart the voice worker after its current audio stream closes.
+                self.worker.finished.connect(lambda: QTimer.singleShot(400, self.start_voice))
+                self.worker.stop()
+                restart_note = " Голосовой модуль будет перезапущен с новым микрофоном."
+            elif old_mic != new_mic:
+                restart_note = " Новый микрофон будет использован при следующем включении голоса."
             QMessageBox.information(
                 dialog, "Настройки сохранены",
-                "Настройки сохранены. Если менялась рабочая папка, "
-                "перезапустите Eidos для её применения."
+                "Настройки сохранены." + restart_note +
+                (" Если менялась рабочая папка, перезапустите Eidos для её применения." if workspace_label.text() != str(workspace_dir()) else "")
             )
             dialog.accept()
 
