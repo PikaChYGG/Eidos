@@ -12,11 +12,11 @@ class SetupDialogTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_new_install_recommends_4b(self):
+    def test_new_install_recommends_cpu(self):
         with patch.object(first_run, "load_settings", return_value={}), \
              patch.object(first_run, "ollama_ready", return_value=False):
             dialog = first_run.FirstRunDialog()
-            self.assertEqual(dialog.model.currentData(), "4b")
+            self.assertEqual(dialog.model.currentData(), "cpu2b")
             self.assertFalse(dialog.finish.isEnabled())
             self.assertTrue(dialog.setup.isEnabled())
             dialog.close()
@@ -25,17 +25,17 @@ class SetupDialogTests(unittest.TestCase):
         with patch.object(first_run, "load_settings", return_value={}), \
              patch.object(first_run, "save_settings") as save, \
              patch.object(first_run, "ollama_ready", return_value=True), \
-             patch.object(first_run, "installed_models", return_value={first_run.MODELS["4b"].casefold()}):
+             patch.object(first_run, "installed_models", return_value={first_run.MODELS["cpu2b"].casefold()}):
             dialog = first_run.FirstRunDialog()
             self.assertTrue(dialog.finish.isEnabled())
             dialog.complete()
-            self.assertEqual(save.call_args.args[0]["model_key"], "4b")
+            self.assertEqual(save.call_args.args[0]["model_key"], "cpu2b")
             self.assertTrue(save.call_args.args[0]["manage_ollama"])
 
     def test_voice_requires_model(self):
         with patch.object(first_run, "load_settings", return_value={}), \
              patch.object(first_run, "ollama_ready", return_value=True), \
-             patch.object(first_run, "installed_models", return_value={first_run.MODELS["4b"].casefold()}), \
+             patch.object(first_run, "installed_models", return_value={first_run.MODELS["cpu2b"].casefold()}), \
              patch.object(first_run, "whisper_cached", return_value=False):
             dialog = first_run.FirstRunDialog(enable_voice=True)
             self.assertFalse(dialog.finish.isEnabled())

@@ -3,6 +3,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QComboBox, QCheckBox, QProgressBar, QMessageBox)
 from app_paths import load_settings, save_settings
+from model_profiles import MODEL_LABELS, DEFAULT_MODEL
 from dependency_setup import (MODELS, SetupCancelled, installed_models, ollama_ready,
                               whisper_path, prepare_dependencies)
 
@@ -48,9 +49,10 @@ class FirstRunDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.model = QComboBox()
-        self.model.addItem("Qwen 4B — рекомендуется, около 4 ГБ", "4b")
-        self.model.addItem("Qwen 3B — прежняя модель, отдельная лицензия", "3b")
-        self.model.addItem("Qwen 9B — мощнее, несколько ГБ", "9b")
+        for key, label in MODEL_LABELS.items():
+            self.model.addItem(label, key)
+        self.model.setMinimumContentsLength(38)
+        self.model.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         layout.addWidget(self.model)
         self.voice = QCheckBox("Подготовить голосовой режим (Whisper Small, около 500 МБ)")
         layout.addWidget(self.voice)
@@ -74,7 +76,7 @@ class FirstRunDialog(QDialog):
         layout.addLayout(row)
         data = load_settings()
         self.existing_settings = bool(data)
-        self.model.setCurrentIndex(max(0, self.model.findData(data.get("model_key", "4b"))))
+        self.model.setCurrentIndex(max(0, self.model.findData(data.get("model_key", DEFAULT_MODEL))))
         self.voice.setChecked(enable_voice or bool(data.get("voice_enabled", False)))
         self.model.currentIndexChanged.connect(self.check)
         self.voice.toggled.connect(self.check)

@@ -18,8 +18,11 @@ from brain import ask_eidos, get_available_models, set_model
 from speak import speak
 from tray_ui import VoiceIndicator, tray_icon
 from settings_store import get_model_key, get_voice_key, set_voice_key, get_voice_settings
+from model_profiles import MODEL_LABELS
 from app_paths import load_settings, save_settings, workspace_dir, resource_path
 from update_ui import UpdateControls
+import cloud_client
+from cloud_ui import CloudSettingsDialog, install_bridge
 
 
 # ==========================================
@@ -521,6 +524,8 @@ class EidosWindow(QMainWindow):
 
         self.connection = QLabel("● ЛОКАЛЬНЫЙ РЕЖИМ")
         self.connection.setObjectName("muted")
+        install_bridge(self, self.set_cloud_status)
+        self.set_cloud_status("idle")
 
         header.addWidget(title)
         header.addStretch()
@@ -630,8 +635,28 @@ class EidosWindow(QMainWindow):
             QTimer.singleShot(0, self.hide)
 
 
+    def set_cloud_status(self, state):
+        if state in ("waiting", "sending"):
+            self.connection.setText("● ОБЛАЧНЫЙ ИИ")
+            self.connection.setStyleSheet("color: #ec9bff; font-weight: bold;")
+            if self.tray:
+                self.tray.setToolTip("Eidos · Облачный ИИ")
+                if state == "sending":
+                    self.tray.showMessage("Eidos · Облачный ИИ", "Запрос отправляется в облако.",
+                                          QSystemTrayIcon.MessageIcon.Information, 2500)
+        else:
+            labels = {"local": "● ЛОКАЛЬНЫЙ РЕЖИМ", "hybrid": "● ГИБРИДНЫЙ РЕЖИМ",
+                      "cloud": "● ОБЛАЧНЫЙ РЕЖИМ"}
+            self.connection.setText(labels[cloud_client.mode()])
+            self.connection.setStyleSheet("")
+            if self.tray:
+                self.tray.setToolTip("Eidos")
+
     def set_search_status(self, searching):
-        self.connection.setText("● ПОИСК В ИНТЕРНЕТЕ" if searching else "● ЛОКАЛЬНЫЙ РЕЖИМ")
+        if searching:
+            self.connection.setText("● ПОИСК В ИНТЕРНЕТЕ")
+        else:
+            self.set_cloud_status("idle")
 
     # ======================================
     # НАСТРОЙКИ МОДЕЛИ И WORKSPACE
@@ -665,9 +690,10 @@ class EidosWindow(QMainWindow):
         form = QFormLayout()
 
         model_combo = QComboBox()
-        model_combo.addItem("Qwen 4B — рекомендуется", "4b")
-        model_combo.addItem("Qwen 3B — прежняя модель", "3b")
-        model_combo.addItem("Qwen 9B — умнее", "9b")
+        for key, label in MODEL_LABELS.items():
+            model_combo.addItem(label, key)
+        model_combo.setMinimumContentsLength(38)
+        model_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         current_key = get_model_key()
         model_combo.setCurrentIndex(max(0, model_combo.findData(current_key)))
         form.addRow("Локальная модель:", model_combo)
@@ -725,6 +751,13 @@ class EidosWindow(QMainWindow):
         workspace_row.addWidget(choose_workspace)
         form.addRow("Рабочая папка:", workspace_row)
         layout.addLayout(form)
+        cloud_settings = QPushButton("Режим ИИ и облако…")
+        cloud_settings.clicked.connect(lambda: open_cloud_settings())
+        layout.addWidget(cloud_settings)
+
+        def open_cloud_settings():
+            if CloudSettingsDialog(dialog).exec():
+                self.set_cloud_status("idle")
 
         def choose_folder():
             selected = QFileDialog.getExistingDirectory(

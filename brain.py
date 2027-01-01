@@ -8,6 +8,8 @@ import html
 from pathlib import Path
 from app_paths import workspace_dir
 from settings_store import get_model_key, set_model_key
+from model_profiles import MODELS, inference_options, inference_timeout, vision_model_for
+import cloud_client
 from urllib.parse import urlparse, parse_qs, unquote
 
 from computer_control import (
@@ -25,16 +27,11 @@ from computer_control import (
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OLLAMA_TAGS_URL = "http://localhost:11434/api/tags"
 
-MODELS = {
-    "9b": "qwen3.5:9b-q4_K_M",
-    "4b": "qwen3.5:4b-q4_K_M",
-    "3b": "qwen2.5:3b",
-}
 
 MODEL = MODELS[get_model_key()]
 def vision_model():
     key = get_model_key()
-    return MODELS[key] if key in ("4b", "9b") else "qwen2.5vl:3b"
+    return vision_model_for(key)
 
 BASE_DIR = Path(__file__).resolve().parent
 WORKSPACE = workspace_dir()
@@ -1171,16 +1168,16 @@ def analyze_screen_with_vision(question):
             ],
             "stream": False,
             "keep_alive": "10m",
-            "options": {
+            "options": inference_options(get_model_key(), {
                 "temperature": 0.1,
                 "num_predict": 250,
-            },
+            }),
         }
 
         response = http.post(
             OLLAMA_URL,
             json=payload,
-            timeout=240,
+            timeout=inference_timeout(get_model_key(), 240),
         )
         response.raise_for_status()
         answer = response.json().get("message", {}).get("content", "").strip()
@@ -1244,6 +1241,24 @@ def ask_eidos(text, on_search_status=None):
             if file_answer is not None:
                 return file_answer
 
+            if cloud_client.wants_cloud(text, cloud_client.mode()):
+                from cloud_ui import approve, activity
+                question = re.sub(r"^(?:в облако|спроси в облаке)\s+", "", text, flags=re.IGNORECASE)
+                try:
+                    endpoint, body, key = cloud_client.make_request(question)
+                except ValueError as exc:
+                    return f"Босс, {exc}"
+                activity("waiting")
+                try:
+                    if not approve(endpoint, body):
+                        return "Босс, отправку в облако отменили."
+                    activity("sending")
+                    return cloud_client.send_approved(endpoint, body, key)
+                except RuntimeError as exc:
+                    return f"Босс, {exc}"
+                finally:
+                    activity("idle")
+
         # Получаем данные из интернета.
         if search_query is not None:
 
@@ -1296,19 +1311,19 @@ def ask_eidos(text, on_search_status=None):
             "stream": False,
             "think": False,
             "keep_alive": "10m",
-            "options": {
+            "options": inference_options(get_model_key(), {
                 "temperature": 0.7,
                 "top_p": 0.9,
                 "num_predict": 350,
                 "repeat_penalty": 1.1,
-            },
+            }),
         }
 
         try:
             response = http.post(
                 OLLAMA_URL,
                 json=payload,
-                timeout=REQUEST_TIMEOUT,
+                timeout=inference_timeout(get_model_key(), REQUEST_TIMEOUT),
             )
 
             response.raise_for_status()
@@ -1388,7 +1403,7 @@ def main():
     print()
     print("Команды:")
     print("  найди в интернете <запрос> — поиск в интернете")
-    print("  9b / 3b — переключение модели")
+    print("  cpu2b / cpu08b / 4b / 9b / 3b — переключение модели")
     print("  выход — завершение")
     print("=" * 45)
 
@@ -1400,7 +1415,7 @@ def main():
                 print("Eidos: До встречи, Босс.")
                 break
 
-            if user_text.lower() in ("9b", "4b", "3b"):
+            if user_text.lower() in MODELS:
                 if set_model(user_text):
                     print("Eidos: Модель переключена.")
                 else:

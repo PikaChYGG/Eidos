@@ -14,8 +14,10 @@ class SettingsTests(unittest.TestCase):
 
     def test_selected_action_model_tracks_model_key(self):
         source = (Path(__file__).parent / "computer_control.py").read_text(encoding="utf-8")
-        self.assertIn('"3b": "qwen2.5:3b"', source)
-        self.assertIn('"9b": "qwen3.5:9b-q4_K_M"', source)
+        self.assertIn('ACTION_MODELS = MODELS', source)
+        from model_profiles import MODELS
+        self.assertEqual(MODELS["3b"], "qwen2.5:3b")
+        self.assertEqual(MODELS["9b"], "qwen3.5:9b-q4_K_M")
         self.assertIn('"model": selected_action_model()', source)
 
     def setUp(self):
@@ -33,7 +35,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_invalid_model_falls_back(self):
         app_paths.save_settings({"model_key": "unexpected"})
-        self.assertEqual(settings_store.get_model_key(), "4b")
+        self.assertEqual(settings_store.get_model_key(), "cpu2b")
 
     def test_voice_settings_type_is_checked(self):
         app_paths.save_settings({"voice": "not-a-dict"})

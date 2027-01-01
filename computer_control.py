@@ -6,6 +6,7 @@
 
 import re
 from settings_store import get_model_key
+from model_profiles import MODELS, inference_options, inference_timeout, vision_model_for
 
 import json
 import time
@@ -211,17 +212,13 @@ def read_screen_image():
 # ============================================================
 
 OLLAMA_CHAT_URL = "http://localhost:11434/api/chat"
-ACTION_MODELS = {
-    "4b": "qwen3.5:4b-q4_K_M",
-    "3b": "qwen2.5:3b",
-    "9b": "qwen3.5:9b-q4_K_M",
-}
+ACTION_MODELS = MODELS
 
 def selected_action_model():
-    return ACTION_MODELS.get(get_model_key(), ACTION_MODELS["9b"])
+    return ACTION_MODELS[get_model_key()]
 def vision_model():
     key = get_model_key()
-    return ACTION_MODELS[key] if key in ("4b", "9b") else "qwen2.5vl:3b"
+    return vision_model_for(key)
 
 _ACTION_SYSTEM = """
 Ты — диспетчер голосовых команд Eidos. Пользователь прямо попросил выполнить действие на своём компьютере.
@@ -310,10 +307,10 @@ def _plan_windows_actions(user_text):
                 ),
             },
         ],
-        "options": {"temperature": 0.0, "num_predict": 300},
+        "options": inference_options(get_model_key(), {"temperature": 0.0, "num_predict": 300}),
         "keep_alive": "10m",
     }
-    response = requests.post(OLLAMA_CHAT_URL, json=payload, timeout=90)
+    response = requests.post(OLLAMA_CHAT_URL, json=payload, timeout=inference_timeout(get_model_key(), 90))
     response.raise_for_status()
     raw = response.json().get("message", {}).get("content", "")
     result = _extract_json_object(raw)
@@ -401,10 +398,10 @@ def _click_screen_target(target):
         "messages": [
             {"role": "user", "content": prompt, "images": [image_b64]}
         ],
-        "options": {"temperature": 0.0, "num_predict": 100},
+        "options": inference_options(get_model_key(), {"temperature": 0.0, "num_predict": 100}),
         "keep_alive": "10m",
     }
-    response = requests.post(OLLAMA_CHAT_URL, json=payload, timeout=180)
+    response = requests.post(OLLAMA_CHAT_URL, json=payload, timeout=inference_timeout(get_model_key(), 180))
     response.raise_for_status()
     data = _extract_json_object(response.json().get("message", {}).get("content", ""))
     if not data.get("found"):
@@ -897,5 +894,10 @@ def handle_computer_command(user_text):
         pg.hotkey("ctrl", "v")
         return "Босс, текст вставлен в активное окно. Enter не нажимал."
 
-    # Остальные естественные голосовые формулировки разбирает локальная модель.
-    return _handle_natural_language_command(text)
+    # Передаём локальному планировщику только явные команды управления.
+    # Обычный вопрос должен попасть в диалоговый режим.
+    if re.match(r"^(?:пожалуйста\s+|можешь\s+)?(?:открой|открыть|запусти|запустить|"
+                r"нажми|кликни|переключи|переключись|закрой|сверни|разверни|"
+                r"прокрути|перемести|напечатай|сделай скриншот)\b", low):
+        return _handle_natural_language_command(text)
+    return None

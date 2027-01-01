@@ -3,12 +3,13 @@ import argparse
 import sys
 import time
 from dependency_setup import MODELS, SetupCancelled, prepare_dependencies
+from model_profiles import DEFAULT_MODEL
 from app_paths import load_settings, save_settings
 
 
 def main():
     parser = argparse.ArgumentParser(description="Настройка Ollama и моделей Eidos")
-    parser.add_argument("--model", choices=MODELS, default="4b", help="Модель Ollama")
+    parser.add_argument("--model", choices=MODELS, default=DEFAULT_MODEL, help="Модель Ollama")
     parser.add_argument("--voice", action="store_true", help="Также загрузить Whisper Small")
     parser.add_argument("--yes", action="store_true", help="Подтвердить установку и загрузки")
     args = parser.parse_args()

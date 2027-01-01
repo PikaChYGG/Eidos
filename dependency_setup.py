@@ -17,7 +17,7 @@ from app_paths import MODELS_DIR, load_settings
 
 OLLAMA_URL = "https://ollama.com/download/OllamaSetup.exe"
 OLLAMA_API = "http://127.0.0.1:11434"
-MODELS = {"4b": "qwen3.5:4b-q4_K_M", "3b": "qwen2.5:3b", "9b": "qwen3.5:9b-q4_K_M"}
+from model_profiles import MODELS
 WHISPER_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
 WHISPER_FILES = {
     "config.json": (2370, "git", "e5047537059bd8f182d9ca64c470201585015187"),
