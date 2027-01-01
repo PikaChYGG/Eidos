@@ -6,10 +6,11 @@ import os
 # Use the standard PortAudio build included with Eidos.
 os.environ.pop('SD_ENABLE_ASIO', None)
 import time
+from PySide6.QtGui import QIcon
 from PySide6.QtCore import QLockFile
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
-from app_paths import APP_DATA, SETTINGS_FILE
+from app_paths import APP_DATA, SETTINGS_FILE, resource_path
 from app_logging import setup_logging
 
 def notify_existing(name):
@@ -35,7 +36,14 @@ def main():
     if "--self-test" in sys.argv:
         from self_test import run
         return run()
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Eidos.Desktop")
+        except (AttributeError, OSError):
+            pass
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(resource_path("assets", "Eidos.png"))))
     app.setApplicationName("Eidos")
     app.setOrganizationName("Eidos")
     app.setQuitOnLastWindowClosed(False)

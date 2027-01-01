@@ -2,10 +2,10 @@
 import sys
 import math
 
-from PySide6.QtCore import Qt, QTimer, QThread, Signal, QPointF
+from PySide6.QtCore import Qt, QTimer, QThread, Signal, QPointF, QRectF
 from PySide6.QtGui import (
     QColor, QPainter, QRadialGradient, QPen,
-    QFont, QPainterPath
+    QFont, QPainterPath, QIcon, QPixmap
 )
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, QPushButton,
@@ -18,7 +18,8 @@ from brain import ask_eidos, get_available_models, set_model
 from speak import speak
 from tray_ui import VoiceIndicator, tray_icon
 from settings_store import get_model_key, get_voice_key, set_voice_key, get_voice_settings
-from app_paths import load_settings, save_settings, workspace_dir
+from app_paths import load_settings, save_settings, workspace_dir, resource_path
+from update_ui import UpdateControls
 
 
 # ==========================================
@@ -281,11 +282,11 @@ class Hologram(QWidget):
 
         # Надпись
 
-        font = QFont("Segoe UI", 15)
+        font = QFont("Segoe UI", 11)
         font.setBold(True)
         font.setLetterSpacing(
             QFont.SpacingType.AbsoluteSpacing,
-            4
+            2
         )
 
         painter.setFont(font)
@@ -311,26 +312,14 @@ class Hologram(QWidget):
             text
         )
 
-        # Сканирующая линия
-
-        scan_y = (
-            cy + math.sin(t * 0.025)
-            * base_radius * 0.65
-        )
-
-        painter.setPen(
-            QPen(
-                QColor(185, 125, 235, 55),
-                1
-            )
-        )
-
-        painter.drawLine(
-            int(cx - base_radius * 0.9),
-            int(scan_y),
-            int(cx + base_radius * 0.9),
-            int(scan_y)
-        )
+        # Keep the scanning line clear of the central wordmark.
+        scan_y = cy + math.sin(t * 0.025) * base_radius * 0.65
+        painter.setPen(QPen(QColor(185, 125, 235, 45), 1))
+        clear = base_radius * 0.55
+        dy = scan_y - cy
+        gap = math.sqrt(max(0, clear * clear - dy * dy))
+        painter.drawLine(QPointF(cx - base_radius * 0.9, scan_y), QPointF(cx - gap, scan_y))
+        painter.drawLine(QPointF(cx + gap, scan_y), QPointF(cx + base_radius * 0.9, scan_y))
 
         painter.end()
 
@@ -345,6 +334,7 @@ class EidosWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Eidos")
+        self.setWindowIcon(QIcon(str(resource_path("assets", "Eidos.png"))))
         self.resize(1100, 720)
         self.setMinimumSize(850, 580)
 
@@ -356,8 +346,10 @@ class EidosWindow(QMainWindow):
 
 
         self.setStyleSheet("""
-            QMainWindow, QWidget {
+            QMainWindow, QWidget#root {
                 background-color: #0b090e;
+            }
+            QWidget {
                 color: #e9e1f0;
                 font-family: Segoe UI;
                 font-size: 14px;
@@ -419,26 +411,35 @@ class EidosWindow(QMainWindow):
                 border: none;
             }
 
-            QPushButton#mode {
-                background: #24172f;
-                color: #d7b4f4;
-                border: 1px solid #69438a;
-                border-radius: 11px;
-                padding: 12px;
+            QPushButton#updateButton, QPushButton#installButton {
+                color: #190d25; font-weight: bold; border: none; border-radius: 14px;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                    stop:0 #b979ff, stop:0.55 #f07acb, stop:1 #ff87b1);
+                padding: 10px 14px;
             }
-
-            QPushButton#mode:hover {
-                background: #352044;
-                border-color: #9863c2;
+            QPushButton#updateButton:hover, QPushButton#installButton:hover {
+                background: #f5a2e3;
             }
+            QFrame#updateBanner {
+                border: 1px solid #713c70; border-radius: 14px;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                    stop:0 #30162f, stop:0.6 #21152f, stop:1 #17233c);
+            }
+            QLabel#updateHead { color: #ffb1e2; font-weight: bold; font-size: 15px; }
+            QLabel#updateDetail { color: #c2acd8; font-size: 12px; }
+            QProgressBar { background: #171020; border: 1px solid #624579; border-radius: 5px;
+                           text-align: center; color: white; }
+            QProgressBar::chunk { background: #c46cf0; border-radius: 4px; }
 
-            QScrollArea {
+            QScrollArea, QWidget#chatMessages, QWidget#chatViewport {
                 border: none;
-                background: transparent;
+                background: #0e0b13;
             }
+            QWidget#chatMessages { border-radius: 12px; }
         """)
 
         root = QWidget()
+        root.setObjectName("root")
         self.setCentralWidget(root)
 
         main = QHBoxLayout(root)
@@ -477,7 +478,15 @@ class EidosWindow(QMainWindow):
         self.settings_button = QPushButton("Настройки")
         self.settings_button.clicked.connect(self.open_settings)
 
-        left.addWidget(brand)
+        brand_row = QHBoxLayout()
+        brand_row.addStretch()
+        brand_icon = QLabel()
+        brand_icon.setPixmap(QPixmap(str(resource_path("assets", "Eidos.png"))).scaled(
+            32, 32, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        brand_row.addWidget(brand_icon)
+        brand_row.addWidget(brand)
+        brand_row.addStretch()
+        left.addLayout(brand_row)
         left.addWidget(subtitle)
         left.addStretch()
         left.addWidget(self.hologram)
@@ -485,6 +494,9 @@ class EidosWindow(QMainWindow):
         left.addStretch()
         left.addWidget(self.mic_button)
         left.addWidget(self.settings_button)
+        self.updates = UpdateControls(self)
+        self.updates.install_requested.connect(self.quit_from_tray)
+        left.addWidget(self.updates.button)
 
         # ==================================
         # ПРАВАЯ ПАНЕЛЬ
@@ -513,8 +525,10 @@ class EidosWindow(QMainWindow):
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
+        self.scroll.viewport().setObjectName("chatViewport")
 
         self.messages = QWidget()
+        self.messages.setObjectName("chatMessages")
 
         self.message_layout = QVBoxLayout(self.messages)
         self.message_layout.setAlignment(
@@ -539,6 +553,7 @@ class EidosWindow(QMainWindow):
         input_row.addWidget(self.input)
         input_row.addWidget(send)
 
+        right.addWidget(self.updates.banner)
         right.addLayout(header)
         right.addWidget(self.scroll, 1)
         right.addLayout(input_row)
@@ -586,6 +601,7 @@ class EidosWindow(QMainWindow):
         if self._quitting:
             return
         self._quitting = True
+        self.updates.cancel()
         self.overlay.dismiss()
         self.hide()
         if self.tray:
@@ -596,7 +612,7 @@ class EidosWindow(QMainWindow):
 
     def finish_shutdown(self):
         workers = (self.worker, self.text_worker)
-        if any(w is not None and w.isRunning() for w in workers):
+        if self.updates.is_busy() or any(w is not None and w.isRunning() for w in workers):
             QTimer.singleShot(100, self.finish_shutdown)
             return
         if self.tray:
@@ -941,7 +957,11 @@ class EidosWindow(QMainWindow):
             self.hide()
             return
         self.overlay.dismiss()
-
+        self.updates.cancel()
+        if self.updates.is_busy():
+            event.ignore()
+            self.quit_from_tray()
+            return
 
         if self.worker is not None and self.worker.isRunning():
             self.worker.stop()

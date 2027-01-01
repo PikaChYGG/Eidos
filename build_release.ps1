@@ -22,7 +22,7 @@ try {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $Python -B release_check.py --strict-assets
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
-    & $Python -B -m unittest test_core.py test_wake.py test_audio_input.py test_dependency_setup.py test_setup_dialog.py test_web_search.py test_web_ui.py
+    & $Python -B -m unittest test_core.py test_wake.py test_audio_input.py test_dependency_setup.py test_setup_dialog.py test_web_search.py test_web_ui.py test_updater.py
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $Python -B -m PyInstaller --noconfirm --clean Eidos.spec
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -32,9 +32,11 @@ try {
         $InnoCompiler = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
     }
     if (-not (Test-Path -LiteralPath $InnoCompiler)) { throw "Specify -InnoCompiler path to ISCC.exe." }
-    & $InnoCompiler installer.iss
+    $Version = (& $Python -B -c "from app_version import VERSION; print(VERSION)").Trim()
+    if ($LASTEXITCODE -or $Version -notmatch "^\d+\.\d+\.\d+$") { throw "Invalid Eidos version." }
+    & $InnoCompiler "/DAppVersion=$Version" installer.iss
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
-    Get-FileHash "release_artifacts\Eidos-Setup-1.0.0-x64.exe","release_artifacts\Eidos-1.0.0-source.zip" -Algorithm SHA256 |
+    Get-FileHash "release_artifacts\Eidos-Setup-$Version-x64.exe","release_artifacts\Eidos-$Version-source.zip" -Algorithm SHA256 |
         Format-Table -AutoSize
 } finally {
     $env:PYTHONPATH = $oldPath

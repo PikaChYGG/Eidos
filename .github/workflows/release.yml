@@ -1,0 +1,78 @@
+name: Build Eidos release
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+          architecture: x64
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $version = (python -B -c "from app_version import VERSION; print(VERSION)").Trim()
+          if ($LASTEXITCODE -or $version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag must match app_version.py"
+          }
+          "EIDOS_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Prepare build environment
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install -r requirements-windows.txt -c constraints-windows.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $inno)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path $inno)) { throw "Inno Setup not found" }
+          "EIDOS_INNO=$inno" >> $env:GITHUB_ENV
+      - name: Build CPU recognition runtime
+        shell: pwsh
+        run: ./tools/build-ct2-windows.ps1 -OutputDir ./ct2-artifacts
+      - name: Build installer and source archive
+        shell: pwsh
+        run: |
+          $wheel = @(Get-ChildItem ./ct2-artifacts -Filter 'ctranslate2-*.whl' -File)
+          if ($wheel.Count -ne 1) { throw "Expected one CPU wheel" }
+          ./build_release.ps1 -Python ./.venv/Scripts/python.exe -Ct2Wheel $wheel[0].FullName -InnoCompiler $env:EIDOS_INNO
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $files = @("Eidos-Setup-$env:EIDOS_VERSION-x64.exe", "Eidos-$env:EIDOS_VERSION-source.zip")
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash "./release_artifacts/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file"
+          }
+          $lines | Set-Content ./release_artifacts/SHA256SUMS.txt -Encoding ascii
+      - name: Upload build for review
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: eidos-windows-build
+          path: release_artifacts/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Create draft release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release create $tag --draft --verify-tag --title "Eidos $env:EIDOS_VERSION" --generate-notes `
+            "./release_artifacts/Eidos-Setup-$env:EIDOS_VERSION-x64.exe" `
+            "./release_artifacts/Eidos-$env:EIDOS_VERSION-source.zip" "./release_artifacts/SHA256SUMS.txt"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

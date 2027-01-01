@@ -1,16 +1,19 @@
 ; Eidos 1.0.0, Windows x64, per-user installation
-#define AppVersion "1.0.0"
+#ifndef AppVersion
+#define AppVersion "1.0.1"
+#endif
 [Setup]
 AppId={{924E83AA-163D-4F9B-B53E-11A4E630BE92}
 AppName=Eidos
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
 DefaultDirName={localappdata}\Programs\Eidos
 DefaultGroupName=Eidos
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=release_artifacts
-OutputBaseFilename=Eidos-Setup-1.0.0-x64
+OutputBaseFilename=Eidos-Setup-{#AppVersion}-x64
 SetupIconFile=assets\Eidos.ico
 UninstallDisplayIcon={app}\Eidos.exe
 Compression=lzma2/fast
@@ -34,7 +37,7 @@ Source: "LICENSE_AUDIT_RU.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "INSTALL_RU.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "release_artifacts\Eidos-1.0.0-source.zip"; DestDir: "{app}\source"; Flags: ignoreversion
+Source: "release_artifacts\Eidos-{#AppVersion}-source.zip"; DestDir: "{app}\source"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Eidos"; Filename: "{app}\Eidos.exe"; Parameters: "--show"

@@ -4,21 +4,8 @@ from PySide6.QtGui import QColor, QPainter, QPen, QRadialGradient, QPixmap, QIco
 from PySide6.QtWidgets import QApplication, QWidget
 
 def tray_icon():
-    pix=QPixmap(64,64)
-    pix.fill(Qt.GlobalColor.transparent)
-    p=QPainter(pix)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(QColor("#191020"))
-    p.setPen(QPen(QColor("#c795ff"),3))
-    p.drawEllipse(4,4,56,56)
-    p.setPen(QColor("#e5c7ff"))
-    f=p.font()
-    f.setBold(True)
-    f.setPixelSize(32)
-    p.setFont(f)
-    p.drawText(pix.rect(),Qt.AlignmentFlag.AlignCenter,"E")
-    p.end()
-    return QIcon(pix)
+    from app_paths import resource_path
+    return QIcon(str(resource_path("assets", "Eidos.png")))
 
 class VoiceIndicator(QWidget):
     def __init__(self):
