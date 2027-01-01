@@ -477,6 +477,8 @@ class EidosWindow(QMainWindow):
 
         self.settings_button = QPushButton("Настройки")
         self.settings_button.clicked.connect(self.open_settings)
+        self.about_button = QPushButton("О программе")
+        self.about_button.clicked.connect(self.show_about)
 
         brand_row = QHBoxLayout()
         brand_row.addStretch()
@@ -494,6 +496,7 @@ class EidosWindow(QMainWindow):
         left.addStretch()
         left.addWidget(self.mic_button)
         left.addWidget(self.settings_button)
+        left.addWidget(self.about_button)
         self.updates = UpdateControls(self)
         self.updates.install_requested.connect(self.quit_from_tray)
         left.addWidget(self.updates.button)
@@ -633,6 +636,25 @@ class EidosWindow(QMainWindow):
     # ======================================
     # НАСТРОЙКИ МОДЕЛИ И WORKSPACE
     # ======================================
+
+    def show_about(self):
+        from app_version import VERSION
+        dialog = QDialog(self)
+        dialog.setWindowTitle("О программе Eidos")
+        dialog.setMinimumWidth(340)
+        dialog.setStyleSheet(self.styleSheet())
+        layout = QVBoxLayout(dialog)
+        title = QLabel("Eidos  ·  v" + VERSION)
+        title.setStyleSheet("font-size: 22px; color: #e6a1ff; font-weight: bold;")
+        layout.addWidget(title)
+        layout.addWidget(QLabel("Автор Eidos  ·  Skotchiks"))
+        channel = QLabel('<a style="color:#f790d4" href="https://www.youtube.com/@Skotchiks">YouTube · Skotchiks</a>')
+        channel.setOpenExternalLinks(True)
+        layout.addWidget(channel)
+        close = QPushButton("Закрыть")
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close)
+        dialog.exec()
 
     def open_settings(self):
         dialog = QDialog(self)

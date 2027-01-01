@@ -5,6 +5,9 @@
 [Setup]
 AppId={{924E83AA-163D-4F9B-B53E-11A4E630BE92}
 AppName=Eidos
+AppPublisher=Skotchiks
+AppPublisherURL=https://www.youtube.com/@Skotchiks
+AppSupportURL=https://github.com/PikaChYGG/Eidos/issues
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}.0
 DefaultDirName={localappdata}\Programs\Eidos

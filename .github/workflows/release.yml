@@ -72,6 +72,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Output "Release already exists"; exit 0 }
           gh release create $tag --draft --verify-tag --title "Eidos $env:EIDOS_VERSION" --generate-notes `
             "./release_artifacts/Eidos-Setup-$env:EIDOS_VERSION-x64.exe" `
             "./release_artifacts/Eidos-$env:EIDOS_VERSION-source.zip" "./release_artifacts/SHA256SUMS.txt"

@@ -17,7 +17,7 @@ for item in (ROOT / "assets").rglob("*"):
         datas.append((str(item), str(item.relative_to(ROOT).parent)))
 a = Analysis([str(ROOT / "launcher.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas,
     hiddenimports=hiddenimports, hookspath=[], hooksconfig={}, runtime_hooks=[],
-    excludes=["tkinter","matplotlib","pytest"], noarchive=False)
+    excludes=["av","tkinter","matplotlib","pytest"], noarchive=False)
 # These optional Qt plugins introduce QML, PDF and virtual keyboard modules.
 # Eidos uses Widgets only. Keep the Qt libraries dynamically replaceable.
 unused_qt = {"qt6pdf.dll","qt6qml.dll","qt6qmlmeta.dll","qt6qmlmodels.dll",
@@ -41,6 +41,11 @@ a.binaries = [entry for entry in a.binaries if keep_native(entry)]
 a.datas = [entry for entry in a.datas if keep_native(entry)
            and Path(entry[0]).name.lower() != "nakdimon.onnx"
            and not ("tashkeel" in Path(entry[0]).parts and Path(entry[0]).suffix.lower() == ".onnx")]
+# The microphone uses NumPy arrays. Eidos's PCM adapter does not need PyAV.
+for entry in a.binaries + a.datas:
+    paths = " ".join(str(part).lower().replace("\\", "/") for part in entry[:2])
+    if "av.libs/" in paths or "/site-packages/av/" in paths:
+        raise RuntimeError("Unexpected PyAV/FFmpeg files in the release: " + paths)
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Eidos", debug=False,
     bootloader_ignore_signals=False, strip=False, upx=False, console=False,

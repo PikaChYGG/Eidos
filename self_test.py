@@ -15,7 +15,7 @@ def run(model_path=None):
                 if not wav.getnframes():
                     raise RuntimeError("Empty WAV")
                 report["voice"] = {"ok": True, "sample_rate": wav.getframerate(), "frames": wav.getnframes()}
-            import av, faster_whisper, sounddevice, ctranslate2
+            import faster_whisper, sounddevice, ctranslate2
             types = sorted(ctranslate2.get_supported_compute_types("cpu"))
             report["cpu_compute_types"] = types
             if "int8" not in types:
