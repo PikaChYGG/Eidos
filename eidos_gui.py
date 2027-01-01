@@ -14,12 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from voice_engine import VoiceWorker
-from brain import (
-    ask_eidos,
-    set_online_mode,
-    get_online_mode,
-    check_internet, get_available_models, set_model
-)
+from brain import ask_eidos, get_available_models, set_model
 from speak import speak
 from tray_ui import VoiceIndicator, tray_icon
 from settings_store import get_model_key, get_voice_key, set_voice_key, get_voice_settings
@@ -32,6 +27,7 @@ from app_paths import load_settings, save_settings, workspace_dir
 
 class TextWorker(QThread):
     answer_ready = Signal(str)
+    search_status = Signal(bool)
     error = Signal(str)
 
     def __init__(self, text):
@@ -40,7 +36,7 @@ class TextWorker(QThread):
 
     def run(self):
         try:
-            answer = ask_eidos(self.text)
+            answer = ask_eidos(self.text, self.search_status.emit)
 
             if not answer:
                 answer = "Не удалось сформировать ответ."
@@ -51,20 +47,6 @@ class TextWorker(QThread):
 
         except Exception as exc:
             self.error.emit(str(exc))
-
-
-# ==========================================
-# ПРОВЕРКА ИНТЕРНЕТА
-# ==========================================
-
-class InternetWorker(QThread):
-    result = Signal(bool)
-
-    def run(self):
-        try:
-            self.result.emit(check_internet())
-        except Exception:
-            self.result.emit(False)
 
 
 # ==========================================
@@ -368,14 +350,10 @@ class EidosWindow(QMainWindow):
 
         self.worker = None
         self.text_worker = None
-        self.internet_worker = None
         self._quitting = False
         self.overlay = VoiceIndicator()
         self.tray = None
 
-        self.last_online_mode = get_online_mode()
-
-        set_online_mode(False)
 
         self.setStyleSheet("""
             QMainWindow, QWidget {
@@ -499,14 +477,6 @@ class EidosWindow(QMainWindow):
         self.settings_button = QPushButton("Настройки")
         self.settings_button.clicked.connect(self.open_settings)
 
-        self.mode_button = QPushButton()
-        self.mode_button.setObjectName("mode")
-        self.mode_button.clicked.connect(self.toggle_online_mode)
-
-        self.mode_hint = QLabel("ЛОКАЛЬНЫЙ РЕЖИМ")
-        self.mode_hint.setObjectName("muted")
-        self.mode_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
         left.addWidget(brand)
         left.addWidget(subtitle)
         left.addStretch()
@@ -515,8 +485,6 @@ class EidosWindow(QMainWindow):
         left.addStretch()
         left.addWidget(self.mic_button)
         left.addWidget(self.settings_button)
-        left.addWidget(self.mode_button)
-        left.addWidget(self.mode_hint)
 
         # ==================================
         # ПРАВАЯ ПАНЕЛЬ
@@ -535,8 +503,6 @@ class EidosWindow(QMainWindow):
         title.setStyleSheet(
             "font-size: 19px; font-weight: 600;"
         )
-
-        # ВАЖНО: connection создаётся до update_mode_ui()
 
         self.connection = QLabel("● ЛОКАЛЬНЫЙ РЕЖИМ")
         self.connection.setObjectName("muted")
@@ -580,20 +546,12 @@ class EidosWindow(QMainWindow):
         main.addWidget(sidebar)
         main.addWidget(chat, 1)
 
-        self.update_mode_ui()
 
         self.add_message(
             "Eidos",
             "Добрый вечер, Босс. Системы запущены. "
             "По умолчанию работаю локально."
         )
-
-        # Следим за изменением режима из brain.py.
-        # Это позволяет обновлять кнопку после голосовой команды.
-
-        self.mode_sync_timer = QTimer(self)
-        self.mode_sync_timer.timeout.connect(self.sync_mode_ui)
-        self.mode_sync_timer.start(2000)
 
         # Автоматический запуск голосового модуля.
 
@@ -637,7 +595,7 @@ class EidosWindow(QMainWindow):
         self.finish_shutdown()
 
     def finish_shutdown(self):
-        workers = (self.worker, self.text_worker, self.internet_worker)
+        workers = (self.worker, self.text_worker)
         if any(w is not None and w.isRunning() for w in workers):
             QTimer.singleShot(100, self.finish_shutdown)
             return
@@ -653,125 +611,8 @@ class EidosWindow(QMainWindow):
             QTimer.singleShot(0, self.hide)
 
 
-    # ======================================
-    # СИНХРОНИЗАЦИЯ РЕЖИМА
-    # ======================================
-
-    def sync_mode_ui(self):
-
-        if (
-            self.internet_worker is not None
-            and self.internet_worker.isRunning()
-        ):
-            return
-
-        current_mode = get_online_mode()
-
-        if current_mode != self.last_online_mode:
-            self.last_online_mode = current_mode
-            self.update_mode_ui()
-
-    # ======================================
-    # ИНТЕРФЕЙС РЕЖИМА
-    # ======================================
-
-    def update_mode_ui(self):
-
-        if get_online_mode():
-
-            self.mode_button.setText(
-                "ПЕРЕЙТИ В ЛОКАЛЬНЫЙ РЕЖИМ"
-            )
-
-            self.mode_hint.setText(
-                "● ОНЛАЙН • ПОИСК В ИНТЕРНЕТЕ"
-            )
-
-            self.connection.setText(
-                "● ОНЛАЙН РЕЖИМ"
-            )
-
-        else:
-
-            self.mode_button.setText(
-                "ВКЛЮЧИТЬ ОНЛАЙН РЕЖИМ"
-            )
-
-            self.mode_hint.setText(
-                "ЛОКАЛЬНЫЙ РЕЖИМ"
-            )
-
-            self.connection.setText(
-                "● ЛОКАЛЬНЫЙ РЕЖИМ"
-            )
-
-        self.last_online_mode = get_online_mode()
-
-    def toggle_online_mode(self):
-
-        if self.internet_worker is not None:
-            if self.internet_worker.isRunning():
-                return
-
-        if get_online_mode():
-
-            set_online_mode(False)
-            self.update_mode_ui()
-
-            self.add_message(
-                "Eidos",
-                "Локальный режим активирован, Босс. "
-                "Интернет-поиск отключён."
-            )
-
-            return
-
-        self.mode_button.setEnabled(False)
-        self.mode_button.setText("ПРОВЕРЯЮ ИНТЕРНЕТ...")
-        self.mode_hint.setText("ПОДКЛЮЧЕНИЕ К GOOGLE")
-
-        self.internet_worker = InternetWorker()
-
-        self.internet_worker.result.connect(
-            self.internet_check_finished
-        )
-
-        self.internet_worker.finished.connect(
-            self.internet_worker_finished
-        )
-
-        self.internet_worker.start()
-
-    def internet_check_finished(self, available):
-
-        if available:
-
-            set_online_mode(True)
-            self.update_mode_ui()
-
-            self.add_message(
-                "Eidos",
-                "Интернет подключён, Босс. "
-                "Онлайн-режим активирован. "
-                "Теперь могу искать информацию в Google."
-            )
-
-        else:
-
-            set_online_mode(False)
-            self.update_mode_ui()
-
-            self.add_message(
-                "Eidos",
-                "Босс, не удалось подключиться к Google. "
-                "Остаюсь в локальном режиме."
-            )
-
-    def internet_worker_finished(self):
-
-        self.mode_button.setEnabled(True)
-        self.update_mode_ui()
-
+    def set_search_status(self, searching):
+        self.connection.setText("● ПОИСК В ИНТЕРНЕТЕ" if searching else "● ЛОКАЛЬНЫЙ РЕЖИМ")
 
     # ======================================
     # НАСТРОЙКИ МОДЕЛИ И WORKSPACE
@@ -1003,6 +844,7 @@ class EidosWindow(QMainWindow):
 
         self.worker.message.connect(self.add_message)
         self.worker.status.connect(self.update_status)
+        self.worker.search_status.connect(self.set_search_status)
         self.worker.audio_level.connect(self.overlay.set_level)
         self.worker.error.connect(self.show_error)
         self.worker.finished.connect(self.voice_finished)
@@ -1080,11 +922,11 @@ class EidosWindow(QMainWindow):
             self.text_error
         )
 
+        self.text_worker.search_status.connect(self.set_search_status)
         self.text_worker.start()
 
     def text_answer(self, answer):
         self.add_message("Eidos", answer)
-        self.sync_mode_ui()
 
     def text_error(self, error):
         self.add_message("ОШИБКА", error)
@@ -1110,12 +952,6 @@ class EidosWindow(QMainWindow):
             and self.text_worker.isRunning()
         ):
             self.text_worker.wait()
-
-        if (
-            self.internet_worker is not None
-            and self.internet_worker.isRunning()
-        ):
-            self.internet_worker.wait()
 
         event.accept()
 

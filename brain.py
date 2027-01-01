@@ -48,9 +48,7 @@ REQUEST_TIMEOUT = 180
 SEARCH_TIMEOUT = 20
 
 brain_lock = threading.RLock()
-mode_lock = threading.Lock()
 
-ONLINE_MODE = False
 pending_delete = None
 
 http = requests.Session()
@@ -120,48 +118,6 @@ def trim_history():
 # ==========================================
 # РЕЖИМЫ РАБОТЫ
 # ==========================================
-
-def set_online_mode(enabled):
-    global ONLINE_MODE
-
-    with mode_lock:
-        ONLINE_MODE = bool(enabled)
-
-    print(
-        "РЕЖИМ Eidos:",
-        "ОНЛАЙН" if ONLINE_MODE else "ЛОКАЛЬНЫЙ"
-    )
-
-    return ONLINE_MODE
-
-
-def get_online_mode():
-    with mode_lock:
-        return ONLINE_MODE
-
-
-def check_internet():
-    addresses = (
-        "https://www.google.com/generate_204",
-        "https://www.bing.com/",
-    )
-
-    for address in addresses:
-        try:
-            response = http.get(
-                address,
-                timeout=5,
-                allow_redirects=True,
-            )
-
-            if response.status_code < 500:
-                return True
-
-        except requests.RequestException:
-            continue
-
-    return False
-
 
 # ==========================================
 # ПЕРЕКЛЮЧЕНИЕ МОДЕЛЕЙ
@@ -1147,66 +1103,20 @@ def search_web(query):
 # ==========================================
 
 SEARCH_PREFIXES = (
-    "найди в интернете",
-    "поищи в интернете",
-    "поищи в сети",
-    "найди в сети",
-    "проверь в интернете",
-    "проверь в сети",
-    "загугли",
-    "поищи",
+    "найди в интернете", "поищи в интернете", "поищи в сети",
+    "найди в сети", "проверь в интернете", "проверь в сети", "загугли",
 )
 
 
 def extract_search_query(text):
-    command = text.strip()
-    lower = command.lower()
-
+    command = re.sub(r"^(?:эйдос|эйд|eidos)[,:\s]+", "", str(text).strip(), flags=re.IGNORECASE)
+    lower = command.casefold()
     for prefix in SEARCH_PREFIXES:
         if lower.startswith(prefix):
-            query = command[len(prefix):].strip()
-            return query.lstrip(" ,:—-")
-
+            rest = command[len(prefix):]
+            if not rest or rest[0].isspace() or rest[0] in ",:—-":
+                return rest.strip().lstrip(" ,:—-")
     return None
-
-
-# ==========================================
-# ФОРМИРОВАНИЕ ОНЛАЙН-ЗАПРОСА
-# ==========================================
-
-def is_small_talk(text):
-    value = text.lower().strip()
-    value = re.sub(r"[.!?,]+$", "", value)
-
-    simple_phrases = {
-        "привет",
-        "здравствуй",
-        "здравствуйте",
-        "доброе утро",
-        "добрый день",
-        "добрый вечер",
-        "как дела",
-        "как ты",
-        "спасибо",
-        "благодарю",
-        "пока",
-        "до встречи",
-    }
-
-    return value in simple_phrases
-
-
-def make_online_query(text):
-    explicit_query = extract_search_query(text)
-
-    if explicit_query is not None:
-        return explicit_query.strip()
-
-    if is_small_talk(text):
-        return None
-
-    return text.strip()
-
 
 # ==========================================
 # ВИЗУАЛЬНЫЙ АНАЛИЗ ЭКРАНА ЧЕРЕЗ QWEN-VL
@@ -1305,7 +1215,7 @@ def analyze_screen_with_vision(question):
 # ОБРАЩЕНИЕ К QWEN
 # ==========================================
 
-def ask_eidos(text):
+def ask_eidos(text, on_search_status=None):
     text = str(text).strip()
 
     if not text:
@@ -1313,39 +1223,26 @@ def ask_eidos(text):
 
     with brain_lock:
 
-        # Для чтения экрана используем сам снимок, а не только OCR-текст.
-        if is_screen_read_request(text):
-            return analyze_screen_with_vision(text)
+        search_query = extract_search_query(text)
+        if search_query is None:
+            # Для чтения экрана используем сам снимок, а не только OCR-текст.
+            if is_screen_read_request(text):
+                return analyze_screen_with_vision(text)
 
-        # Сначала обрабатываем явные команды управления Windows.
-        try:
-            computer_answer = handle_computer_command(text)
-        except Exception as error:
-            print("ОШИБКА УПРАВЛЕНИЯ КОМПЬЮТЕРОМ:", error)
-            return f"Босс, не удалось выполнить действие: {error}"
+            # Сначала обрабатываем явные команды управления Windows.
+            try:
+                computer_answer = handle_computer_command(text)
+            except Exception as error:
+                print("ОШИБКА УПРАВЛЕНИЯ КОМПЬЮТЕРОМ:", error)
+                return f"Босс, не удалось выполнить действие: {error}"
 
-        if computer_answer is not None:
-            return computer_answer
+            if computer_answer is not None:
+                return computer_answer
 
-        file_answer = handle_file_command(text)
+            file_answer = handle_file_command(text)
 
-        if file_answer is not None:
-            return file_answer
-
-        online = get_online_mode()
-        search_query = None
-
-        if online:
-            search_query = make_online_query(text)
-
-        else:
-            explicit_query = extract_search_query(text)
-
-            if explicit_query is not None:
-                return (
-                    "Босс, сейчас включён локальный режим. "
-                    "Для поиска в интернете включите онлайн-режим."
-                )
+            if file_answer is not None:
+                return file_answer
 
         # Получаем данные из интернета.
         if search_query is not None:
@@ -1353,7 +1250,13 @@ def ask_eidos(text):
             if not search_query:
                 return "Босс, уточните, что именно нужно найти."
 
-            search_results = search_web(search_query)
+            if on_search_status:
+                on_search_status(True)
+            try:
+                search_results = search_web(search_query)
+            finally:
+                if on_search_status:
+                    on_search_status(False)
 
             if search_results.startswith("Босс,"):
                 return search_results
@@ -1484,8 +1387,7 @@ def main():
     print("Режим: ЛОКАЛЬНЫЙ")
     print()
     print("Команды:")
-    print("  online — онлайн-режим")
-    print("  offline — локальный режим")
+    print("  найди в интернете <запрос> — поиск в интернете")
     print("  9b / 3b — переключение модели")
     print("  выход — завершение")
     print("=" * 45)
@@ -1497,19 +1399,6 @@ def main():
             if user_text.lower() in ("выход", "exit", "quit"):
                 print("Eidos: До встречи, Босс.")
                 break
-
-            if user_text.lower() == "online":
-                if check_internet():
-                    set_online_mode(True)
-                    print("Eidos: Онлайн-режим включён.")
-                else:
-                    print("Eidos: Интернет недоступен.")
-                continue
-
-            if user_text.lower() == "offline":
-                set_online_mode(False)
-                print("Eidos: Локальный режим включён.")
-                continue
 
             if user_text.lower() in ("9b", "4b", "3b"):
                 if set_model(user_text):

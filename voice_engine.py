@@ -62,6 +62,7 @@ class VoiceWorker(QThread):
     status = Signal(str)
     error = Signal(str)
     audio_level = Signal(float)
+    search_status = Signal(bool)
 
     def __init__(self):
         super().__init__()
@@ -286,7 +287,7 @@ class VoiceWorker(QThread):
 
         self.status.emit("QWEN ДУМАЕТ")
 
-        answer = ask_eidos(command)
+        answer = ask_eidos(command, self.search_status.emit)
 
         if not answer:
             answer = "Не удалось сформировать ответ."
