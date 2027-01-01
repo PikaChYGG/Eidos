@@ -7,7 +7,7 @@ out.mkdir(exist_ok=True)
 files=[]
 for pattern in ("*.py","*.spec","*.iss","*.ps1","*.txt","*.md","LICENSE","NOTICE"):
     files.extend(root.glob(pattern))
-for directory in ("assets","licenses","third_party_sources"):
+for directory in ("assets","licenses","third_party_sources","tools",".github"):
     files.extend(p for p in (root/directory).rglob("*") if p.is_file())
 target=out/"Eidos-1.0.0-source.zip"
 with ZipFile(target,"w",ZIP_DEFLATED,compresslevel=3,allowZip64=True) as archive:
