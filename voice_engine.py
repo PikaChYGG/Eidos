@@ -7,7 +7,6 @@ import numpy as np
 import sounddevice as sd
 
 from app_paths import MODELS_DIR, load_settings
-from settings_store import get_microphone_device
 
 from brain import ask_eidos
 from speak import speak
@@ -31,7 +30,7 @@ SAMPLE_RATE = 44100  # резервное значение; при запуск�
 WHISPER_RATE = 16000
 
 CHUNK_SECONDS = 0.25
-SILENCE_THRESHOLD = 0.002
+SILENCE_THRESHOLD = 0.0015
 SILENCE_SECONDS = 0.8
 
 MAX_COMMAND_SECONDS = 12
@@ -94,12 +93,23 @@ class VoiceWorker(QThread):
     # РАСПОЗНАВАНИЕ WHISPER
     # ======================================
 
-    def recognize(self, audio):
+    def recognize(self, audio, use_vad=True, purpose="command"):
 
         if audio is None or len(audio) == 0:
+            log.warning("Whisper skipped: empty audio (%s)", purpose)
             return ""
 
-        audio = np.asarray(audio, dtype=np.float32)
+        audio = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if not np.isfinite(audio).all():
+            audio = np.nan_to_num(audio, copy=False)
+        rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if audio.size else 0.0
+        peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+        duration = audio.size / float(self.sample_rate or SAMPLE_RATE)
+        log.info("Whisper input [%s]: duration=%.2fs samples=%d rms=%.6f peak=%.6f",
+                 purpose, duration, audio.size, rms, peak)
+        if rms < 0.00015:
+            log.warning("Whisper input [%s] is near-silent: rms=%.6f", purpose, rms)
+            return ""
 
         if self.sample_rate != WHISPER_RATE:
             from scipy.signal import resample_poly
@@ -115,7 +125,9 @@ class VoiceWorker(QThread):
             best_of=1,
             temperature=0,
             condition_on_previous_text=False,
-            vad_filter=True,
+            vad_filter=use_vad,
+            vad_parameters={"threshold": 0.35, "min_speech_duration_ms": 120,
+                            "min_silence_duration_ms": 450, "speech_pad_ms": 250} if use_vad else None,
             initial_prompt=INITIAL_PROMPT
         )
 
@@ -136,7 +148,12 @@ class VoiceWorker(QThread):
         audio, overflowed = stream.read(frames)
 
         chunk = audio.flatten().astype(np.float32)
-        self.audio_level.emit(float(np.sqrt(np.mean(chunk ** 2))) if chunk.size else 0.0)
+        rms = float(np.sqrt(np.mean(np.square(chunk, dtype=np.float64)))) if chunk.size else 0.0
+        peak = float(np.max(np.abs(chunk))) if chunk.size else 0.0
+        self.audio_level.emit(rms)
+        log.debug("Mic chunk: rms=%.6f peak=%.6f overflow=%s", rms, peak, overflowed)
+        if overflowed:
+            log.warning("PortAudio reported input overflow while reading microphone")
         return chunk
 
     # ======================================
@@ -158,7 +175,10 @@ class VoiceWorker(QThread):
             audio = window.push(chunk)
             if audio is None:
                 continue
-            text = self.recognize(audio)
+            # Wake phrase is short; don't let VAD erase it before transcription.
+            text = self.recognize(audio, use_vad=False, purpose="wake-word")
+            if text:
+                log.info("Wake-word transcription: %s", text)
             if WAKE_PATTERN.search(text):
                 return audio, text
 
@@ -331,28 +351,21 @@ class VoiceWorker(QThread):
                 "ПОДКЛЮЧАЮ МИКРОФОН"
             )
 
-            # Use either the explicitly selected PortAudio input device or
-            # the current Windows default input device (None).
+            # Берём системное устройство ввода Windows по умолчанию.
+            # Если пользователь поменяет default-микрофон, достаточно
+            # перезапустить голосовой режим Eidos.
             try:
-                selected_device = get_microphone_device()
-                if selected_device is None:
-                    device_info = sd.query_devices(kind="input")
-                    device_arg = None
-                    device_label = "Windows по умолчанию"
-                else:
-                    device_info = sd.query_devices(selected_device)
-                    device_arg = selected_device
-                    device_label = device_info.get("name", str(selected_device))
-                default_rate = int(device_info.get("default_samplerate") or SAMPLE_RATE)
-                max_channels = int(device_info.get("max_input_channels") or 0)
+                default_input = sd.query_devices(kind="input")
+                default_rate = int(default_input.get("default_samplerate") or SAMPLE_RATE)
+                max_channels = int(default_input.get("max_input_channels") or 0)
                 if max_channels < 1:
-                    raise RuntimeError("Выбранное устройство не поддерживает запись звука.")
+                    raise RuntimeError("В Windows не выбрано устройство записи по умолчанию.")
                 self.sample_rate = default_rate
-                print(f"Микрофон: {device_label} ({default_rate} Гц)")
+                print(f"Микрофон Windows по умолчанию: {default_input.get('name', 'неизвестно')} ({default_rate} Гц)")
             except Exception as device_error:
-                raise RuntimeError(f"Не удалось открыть выбранный микрофон: {device_error}") from device_error
+                raise RuntimeError(f"Не удалось определить микрофон Windows по умолчанию: {device_error}") from device_error
 
-            with BufferedMicrophone(device_arg, self.sample_rate, CHUNK_SECONDS, self.stop_event) as stream:
+            with BufferedMicrophone(MICROPHONE, self.sample_rate, CHUNK_SECONDS, self.stop_event) as stream:
 
                 while not self.stop_event.is_set():
                     self.status.emit("ОЖИДАЮ Eidos")
