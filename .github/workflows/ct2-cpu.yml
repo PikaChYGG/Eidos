@@ -1,4 +1,5 @@
 name: Build CTranslate2 CPU wheel
+# Keep the push trigger available for reproducible CI builds from a dedicated branch.
 on:
   workflow_dispatch:
   push:
